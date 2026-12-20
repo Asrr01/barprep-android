@@ -118,6 +118,37 @@ fun StarIcon(filled: Boolean, tint: Color, modifier: Modifier = Modifier, size: 
     }
 }
 
+@Composable
+fun SettingsIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 18.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = 1.8.dp.toPx()
+        drawLine(tint, Offset(w * 0.16f, h * 0.30f), Offset(w * 0.84f, h * 0.30f), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawCircle(tint, radius = w * 0.10f, center = Offset(w * 0.36f, h * 0.30f))
+        drawLine(tint, Offset(w * 0.16f, h * 0.70f), Offset(w * 0.84f, h * 0.70f), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawCircle(tint, radius = w * 0.10f, center = Offset(w * 0.64f, h * 0.70f))
+    }
+}
+
+@Composable
+fun TrashIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 16.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = 1.7.dp.toPx()
+        drawLine(tint, Offset(w * 0.20f, h * 0.26f), Offset(w * 0.80f, h * 0.26f), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.38f, h * 0.16f), Offset(w * 0.62f, h * 0.16f), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.26f, h * 0.26f),
+            size = Size(w * 0.48f, h * 0.58f),
+            cornerRadius = CornerRadius(3f, 3f),
+            style = Stroke(width = stroke),
+        )
+    }
+}
+
 /**
  * Clean, minimal drink silhouette tailored to each recipe's glassware & temp.
  */

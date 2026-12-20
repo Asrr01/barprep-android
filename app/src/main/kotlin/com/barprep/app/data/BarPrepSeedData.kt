@@ -6,72 +6,57 @@ object BarPrepSeedData {
         VenueBook(
             id = "verdant",
             title = "VERDANT — BAR & ROASTERY",
-            subtitle = "42 Recipes · 10 Prep",
             categoryTag = "My Bars",
             isFavorite = true,
-            isCoffeeVenue = true,
             coverColorHex = 0xFF6B8064, // Sage Moss
             textColorHex = 0xFFD9B878,  // Golden Crema
             material = BookMaterial.LINEN,
             typography = BookTypography.SERIF,
             emblem = BookEmblem.BOTANICAL_SPRIG,
-            prepCount = 10,
         ),
         VenueBook(
             id = "brass-shaker",
             title = "THE BRASS SHAKER",
-            subtitle = "5 Recipes · 6 Prep",
             categoryTag = "My Bars",
             isFavorite = false,
-            isCoffeeVenue = false,
             coverColorHex = 0xFF5A7478, // Slate Juniper
             textColorHex = 0xFFD9B878,  // Golden Crema
             material = BookMaterial.LEATHER,
             typography = BookTypography.SERIF,
             emblem = BookEmblem.COCKTAIL_SHAKER,
-            prepCount = 6,
         ),
         VenueBook(
             id = "greenwood",
             title = "GREENWOOD SPECIALTY",
-            subtitle = "24 Recipes",
             categoryTag = "Shared",
-            isFavorite = true,
-            isCoffeeVenue = true,
+            isFavorite = false,
             coverColorHex = 0xFFE4DCCD, // Oat Linen
             textColorHex = 0xFF5F7659,  // Dark Sage Debossed
             material = BookMaterial.MATTE_PAPER,
             typography = BookTypography.MODERN,
             emblem = BookEmblem.BARPREP_CUP,
-            prepCount = 4,
         ),
         VenueBook(
             id = "alchemist",
             title = "THE ALCHEMIST",
-            subtitle = "3 Recipes",
             categoryTag = "Shared",
             isFavorite = false,
-            isCoffeeVenue = false,
             coverColorHex = 0xFFB86E4B, // Rich Terracotta Cloth
             textColorHex = 0xFFEFEADF,  // Warm Oat Cream
             material = BookMaterial.LINEN,
             typography = BookTypography.CRAFT,
             emblem = BookEmblem.BOTANICAL_SPRIG,
-            prepCount = 8,
         ),
         VenueBook(
             id = "noli-cafe",
             title = "FILI & NOLI CAFÉ",
-            subtitle = "23 PDF Recipes",
             categoryTag = "My Bars",
             isFavorite = true,
-            isCoffeeVenue = true,
             coverColorHex = 0xFF6B8064,
             textColorHex = 0xFFEFEADF,
             material = BookMaterial.LINEN,
             typography = BookTypography.CRAFT,
             emblem = BookEmblem.BARPREP_CUP,
-            prepCount = 3,
         ),
     )
 
@@ -130,7 +115,6 @@ object BarPrepSeedData {
             iceType = "None",
             garnish = "Dated Label",
             baseYieldMl = 750.0,
-            shelfLifeHours = 14 * 24,
             ingredients = listOf(
                 IngredientSpec("Demerara Sugar", 500.0, "g", "2:1 rich ratio"),
                 IngredientSpec("Filtered Hot Water", 250.0, "ml", "85°C"),
@@ -154,7 +138,6 @@ object BarPrepSeedData {
             iceType = "None",
             garnish = "Dated Label",
             baseYieldMl = 1500.0,
-            shelfLifeHours = 5 * 24,
             ingredients = listOf(
                 IngredientSpec("Coarse Ground Coffee", 300.0, "g", "1:5 concentrate"),
                 IngredientSpec("Filtered Cold Water", 1500.0, "ml", "Room temp"),
@@ -179,7 +162,6 @@ object BarPrepSeedData {
             garnish = "Dated Label",
             baseYieldMl = 750.0,
             defaultDilutionPct = 15,
-            shelfLifeHours = 7 * 24,
             ingredients = listOf(
                 IngredientSpec("Yuzu & Lime Peels", 45.0, "g", "Oleo base"),
                 IngredientSpec("Citric Acid", 18.0, "g", "food grade"),
@@ -333,7 +315,6 @@ object BarPrepSeedData {
             garnish = "Grated Nutmeg",
             baseYieldMl = 1000.0,
             defaultDilutionPct = 10,
-            shelfLifeHours = 21 * 24,
             ingredients = listOf(
                 IngredientSpec("Aged Rum", 300.0, "ml", "base spirit"),
                 IngredientSpec("Black Tea", 200.0, "ml", "chilled brew"),
@@ -960,105 +941,6 @@ object BarPrepSeedData {
                 RecipeStepSpec(2, "Water & Ice", "Pour 250 ml water, stir thoroughly, fill cup with ice, serve with wide boba straw."),
             ),
             notes = "Provide a wide straw so customers can drink the nata de coco toppings easily.",
-        ),
-    )
-
-    fun initialPrepBatches(nowMillis: Long): List<PrepBatch> {
-        val hour = 3600L * 1000L
-        val day = 24L * hour
-        return listOf(
-            PrepBatch(
-                id = "batch-demerara",
-                recipeId = "rich-demerara-syrup",
-                name = "Rich Demerara Syrup",
-                venueId = "verdant",
-                venueName = "Verdant Roastery",
-                containerLabel = "750ml squeeze bottle",
-                madeAtMillis = nowMillis - (8L * day + 10L * hour),
-                expiresAtMillis = nowMillis + (5L * day + 14L * hour),
-            ),
-            PrepBatch(
-                id = "batch-matcha-base",
-                recipeId = "matcha-espresso-tonic",
-                name = "Matcha Base",
-                venueId = "verdant",
-                venueName = "Verdant Roastery",
-                containerLabel = "500ml chilled carafe",
-                madeAtMillis = nowMillis - (18L * hour),
-                expiresAtMillis = nowMillis + (6L * hour),
-            ),
-            PrepBatch(
-                id = "batch-yuzu",
-                recipeId = "yuzu-super-juice",
-                name = "Yuzu Super-Juice",
-                venueId = "brass-shaker",
-                venueName = "The Brass Shaker",
-                containerLabel = "750ml glass bottle",
-                madeAtMillis = nowMillis - (8L * day),
-                expiresAtMillis = nowMillis - (2L * hour), // Expired
-            ),
-            PrepBatch(
-                id = "batch-coldbrew",
-                recipeId = "cold-brew-concentrate",
-                name = "Cold Brew Concentrate",
-                venueId = "verdant",
-                venueName = "Verdant Roastery",
-                containerLabel = "1.5L Cambro pitcher",
-                madeAtMillis = nowMillis - (20L * hour),
-                expiresAtMillis = nowMillis + (100L * hour),
-            ),
-        )
-    }
-
-    val initialDialIns: List<DialInEntry> = listOf(
-        DialInEntry(
-            id = "dial-1",
-            venueId = "verdant",
-            beanName = "House Seasonal Blend",
-            roastDaysOff = 9,
-            grinderSetting = 2.4,
-            doseGrams = 18.0,
-            yieldGrams = 36.0,
-            timeSeconds = 28,
-            waterTempC = 93,
-            tdsPercent = 9.4,
-            tastingTags = listOf("Balanced", "Syrupy"),
-            notes = "Sweet hazelnut finish, clean crema. Locked in for morning rush.",
-            isLockedIn = true,
-            author = "Sam",
-            timestampLabel = "07:42 AM",
-        ),
-        DialInEntry(
-            id = "dial-2",
-            venueId = "verdant",
-            beanName = "House Seasonal Blend",
-            roastDaysOff = 9,
-            grinderSetting = 2.6,
-            doseGrams = 18.0,
-            yieldGrams = 38.0,
-            timeSeconds = 24,
-            waterTempC = 93,
-            tastingTags = listOf("Bright", "Sour"),
-            notes = "Ran fast; tightened grind -0.2.",
-            isLockedIn = false,
-            author = "Sam",
-            timestampLabel = "07:28 AM",
-        ),
-        DialInEntry(
-            id = "dial-3",
-            venueId = "noli-cafe",
-            beanName = "Ibarrano Dark Roast",
-            roastDaysOff = 12,
-            grinderSetting = 2.2,
-            doseGrams = 18.5,
-            yieldGrams = 37.0,
-            timeSeconds = 29,
-            waterTempC = 92,
-            tastingTags = listOf("Balanced", "Sweet"),
-            notes = "Great body for Iced Spanish Latte & Americano.",
-            isLockedIn = true,
-            author = "Maya",
-            timestampLabel = "08:05 AM",
         ),
     )
 }

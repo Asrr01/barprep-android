@@ -2,6 +2,7 @@ package com.barprep.app.ui.screens
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -72,11 +73,11 @@ import com.barprep.app.data.BarPrepState
 import com.barprep.app.data.BookEmblem
 import com.barprep.app.data.BookMaterial
 import com.barprep.app.data.BookTypography
-import com.barprep.app.data.PrepStatus
 import com.barprep.app.data.RecipeSpec
 import com.barprep.app.data.VenueBook
 import com.barprep.app.ui.components.BookEmblemIcon
 import com.barprep.app.ui.components.DrinkVectorIllustration
+import com.barprep.app.ui.components.ForwardChevronIcon
 import com.barprep.app.ui.components.MoreDotsIcon
 import com.barprep.app.ui.components.MorphProgressButton
 import com.barprep.app.ui.components.OriginAwareMenu
@@ -91,16 +92,19 @@ import com.barprep.app.ui.theme.LocalBarPrepPalette
 fun LibraryScreen(
     state: BarPrepState,
     searchQuery: String,
+    onClearSearch: () -> Unit,
     onOpenBook: (VenueBook) -> Unit,
     onOpenRecipe: (RecipeSpec) -> Unit,
+    onDeleteBook: (VenueBook) -> Unit,
     bottomContentPadding: Dp,
 ) {
     val palette = LocalBarPrepPalette.current
     var activeFilter by remember { mutableStateOf("All Books") }
     var editingBook by remember { mutableStateOf<VenueBook?>(null) }
-    var showAddBookDialog by remember { mutableStateOf(false) }
+    var bookToDelete by remember { mutableStateOf<VenueBook?>(null) }
+    var showAddBookSheet by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    val tilt = rememberScrollVelocityTilt(listState)
+    val tilt = if (state.fastMode) 0f else rememberScrollVelocityTilt(listState)
 
     val filters = listOf("All Books", "My Bars", "Shared", "Favorites")
 
@@ -114,7 +118,6 @@ fun LibraryScreen(
         val q = searchQuery.trim().lowercase()
         val matchesQuery = q.isEmpty() ||
             book.title.lowercase().contains(q) ||
-            book.subtitle.lowercase().contains(q) ||
             state.recipes.any { it.venueId == book.id && it.name.lowercase().contains(q) }
         matchesFilter && matchesQuery
     }
@@ -130,10 +133,10 @@ fun LibraryScreen(
             top = 4.dp,
             bottom = bottomContentPadding + 16.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "Venue Menu Library",
                     fontSize = 24.sp,
@@ -173,7 +176,6 @@ fun LibraryScreen(
                         pair.forEach { drink ->
                             SimpleDrinkTileCard(
                                 recipe = drink,
-                                hasEightySix = state.recipeEightySixedItems(drink).isNotEmpty(),
                                 modifier = Modifier.weight(1f),
                                 onClick = { onOpenRecipe(drink) },
                             )
@@ -181,10 +183,31 @@ fun LibraryScreen(
                         if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                     }
                 }
+            } else if (filteredBooks.isEmpty()) {
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp)),
+                        shape = RoundedCornerShape(20.dp),
+                        color = palette.elevated,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("No books or drinks match \"$searchQuery\"", color = palette.primaryText, fontWeight = FontWeight.SemiBold)
+                            OutlinedButton(onClick = onClearSearch, modifier = Modifier.height(44.dp)) {
+                                Text("Clear Search", color = palette.goldenCrema)
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        // Pinned / Favorite Shift Books Carousel (no duplication with full shelf below)
+        // Pinned / Favorite Shift Books Carousel
         val pinnedBooks = state.books.filter { it.isFavorite }
         if (pinnedBooks.isNotEmpty() && searchQuery.isBlank()) {
             item {
@@ -206,13 +229,14 @@ fun LibraryScreen(
                         val book = pinnedBooks[page]
                         VenueBookCoverCard(
                             book = book,
-                            prepAlert = state.venueHasExpiringOrExpired(book.id),
+                            recipeCount = state.recipeCountForBook(book.id),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .carouselDepth(pageOffset),
                             onClick = { onOpenBook(book) },
                             onEditCover = { editingBook = book },
                             onToggleFavorite = { state.toggleBookFavorite(book.id) },
+                            onRequestDelete = { bookToDelete = book },
                         )
                     }
                 }
@@ -237,58 +261,34 @@ fun LibraryScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         rushDrinks.forEach { drink ->
-                            val is86d = state.recipeEightySixedItems(drink).isNotEmpty()
                             Surface(
                                 modifier = Modifier
-                                    .width(122.dp)
-                                    .border(
-                                        1.dp,
-                                        if (is86d) palette.roastedTerracotta else palette.elevatedBorder,
-                                        RoundedCornerShape(16.dp),
-                                    )
+                                    .width(120.dp)
+                                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(16.dp))
                                     .clip(RoundedCornerShape(16.dp))
                                     .clickable { onOpenRecipe(drink) },
                                 color = palette.elevated,
                             ) {
-                                Box {
-                                    if (is86d) {
-                                        Surface(
-                                            color = palette.roastedTerracotta,
-                                            shape = RoundedCornerShape(999.dp),
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(6.dp),
-                                        ) {
-                                            Text(
-                                                "86'd",
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = palette.warmOatCream,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            )
-                                        }
-                                    }
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        DrinkVectorIllustration(
-                                            recipe = drink,
-                                            primaryTint = palette.primaryText,
-                                            accentTint = palette.goldenCrema,
-                                            size = 38.dp,
-                                        )
-                                        Text(
-                                            text = drink.name,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = palette.primaryText,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center,
-                                        )
-                                    }
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    DrinkVectorIllustration(
+                                        recipe = drink,
+                                        primaryTint = palette.primaryText,
+                                        accentTint = palette.goldenCrema,
+                                        size = 38.dp,
+                                    )
+                                    Text(
+                                        text = drink.name,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.primaryText,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                    )
                                 }
                             }
                         }
@@ -310,12 +310,7 @@ fun LibraryScreen(
                         selected = selected,
                         onClick = { activeFilter = label },
                         modifier = Modifier.height(44.dp),
-                        label = {
-                            Text(
-                                text = label,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            )
-                        },
+                        label = { Text(label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
                         shape = RoundedCornerShape(999.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = palette.sageMoss,
@@ -334,7 +329,7 @@ fun LibraryScreen(
             }
         }
 
-        if (rows.isEmpty()) {
+        if (rows.isEmpty() && searchQuery.isBlank()) {
             item {
                 Surface(
                     modifier = Modifier
@@ -346,14 +341,10 @@ fun LibraryScreen(
                     Column(
                         modifier = Modifier.padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            "No venue books match your filter",
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.primaryText,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(onClick = { activeFilter = "All Books" }) {
+                        Text("No venue books in \"$activeFilter\"", fontWeight = FontWeight.SemiBold, color = palette.primaryText)
+                        OutlinedButton(onClick = { activeFilter = "All Books" }, modifier = Modifier.height(44.dp)) {
                             Text("Show All Books", color = palette.goldenCrema)
                         }
                     }
@@ -373,13 +364,14 @@ fun LibraryScreen(
                         pair.forEach { book ->
                             VenueBookCoverCard(
                                 book = book,
-                                prepAlert = state.venueHasExpiringOrExpired(book.id),
+                                recipeCount = state.recipeCountForBook(book.id),
                                 modifier = Modifier
                                     .weight(1f)
                                     .dragLift(),
                                 onClick = { onOpenBook(book) },
                                 onEditCover = { editingBook = book },
                                 onToggleFavorite = { state.toggleBookFavorite(book.id) },
+                                onRequestDelete = { bookToDelete = book },
                             )
                         }
                         if (pair.size == 1) {
@@ -392,9 +384,7 @@ fun LibraryScreen(
                             .height(8.dp)
                             .clip(RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp))
                             .background(
-                                Brush.verticalGradient(
-                                    listOf(Color(0xFF6B523E), Color(0xFF473628)),
-                                ),
+                                Brush.verticalGradient(listOf(Color(0xFF6B523E), Color(0xFF473628))),
                             ),
                     )
                 }
@@ -403,7 +393,7 @@ fun LibraryScreen(
 
         item {
             Button(
-                onClick = { showAddBookDialog = true },
+                onClick = { showAddBookSheet = true },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
@@ -413,11 +403,7 @@ fun LibraryScreen(
                     contentColor = palette.goldenCrema,
                 ),
             ) {
-                Text(
-                    text = "+ Add New Menu Book",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Text("+ Add New Menu Book", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -426,7 +412,7 @@ fun LibraryScreen(
     if (bookToEdit != null) {
         EditMenuBookCoverSheet(
             book = bookToEdit,
-            recipeCount = state.recipes.count { it.venueId == bookToEdit.id },
+            recipeCount = state.recipeCountForBook(bookToEdit.id),
             fastMode = state.fastMode,
             onDismiss = { editingBook = null },
             onSave = { title, coverHex, textHex, material, typography, emblem, logoUri ->
@@ -445,17 +431,39 @@ fun LibraryScreen(
         )
     }
 
-    if (showAddBookDialog) {
-        AddMenuBookDialog(
-            onDismiss = { showAddBookDialog = false },
-            onAdd = { title, isCoffee ->
-                state.addBook(
-                    title = title,
-                    isCoffeeVenue = isCoffee,
-                    coverHex = if (isCoffee) 0xFF6B8064 else 0xFF5A7478,
-                    textHex = 0xFFD9B878,
-                )
-                showAddBookDialog = false
+    if (showAddBookSheet) {
+        AddMenuBookSheet(
+            fastMode = state.fastMode,
+            onDismiss = { showAddBookSheet = false },
+            onAdd = { title, coverHex, textHex, emblem ->
+                state.addBook(title = title, coverHex = coverHex, textHex = textHex, emblem = emblem)
+                showAddBookSheet = false
+            },
+        )
+    }
+
+    val delBook = bookToDelete
+    if (delBook != null) {
+        AlertDialog(
+            onDismissRequest = { bookToDelete = null },
+            containerColor = palette.elevated,
+            title = { Text("Delete Menu Book?", color = palette.primaryText, fontWeight = FontWeight.Bold) },
+            text = { Text("Remove \"${delBook.title}\" from your library?", color = palette.secondaryText) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteBook(delBook)
+                        bookToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.roastedTerracotta, contentColor = palette.warmOatCream),
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { bookToDelete = null }) {
+                    Text("Cancel", color = palette.secondaryText)
+                }
             },
         )
     }
@@ -464,13 +472,13 @@ fun LibraryScreen(
 @Composable
 fun VenueBookCoverCard(
     book: VenueBook,
-    prepAlert: PrepStatus?,
+    recipeCount: Int,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onEditCover: (() -> Unit)? = null,
     onToggleFavorite: (() -> Unit)? = null,
+    onRequestDelete: (() -> Unit)? = null,
 ) {
-    val palette = LocalBarPrepPalette.current
     var menuExpanded by remember { mutableStateOf(false) }
 
     val fontFamily = when (book.typography) {
@@ -514,20 +522,6 @@ fun VenueBookCoverCard(
             }
         }
 
-        if (prepAlert != null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 14.dp, top = 12.dp)
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (prepAlert == PrepStatus.EXPIRED) palette.roastedTerracotta else palette.goldenCrema,
-                    ),
-            )
-        }
-
-        // Origin-Aware Menu (#5) with 44dp touch target
         if (onEditCover != null) {
             Box(
                 modifier = Modifier
@@ -553,6 +547,9 @@ fun VenueBookCoverCard(
                         add("Edit Cover" to onEditCover)
                         if (onToggleFavorite != null) {
                             add((if (book.isFavorite) "Unstar" else "Favorite") to onToggleFavorite)
+                        }
+                        if (onRequestDelete != null) {
+                            add("Delete Book" to onRequestDelete)
                         }
                     },
                 )
@@ -585,11 +582,7 @@ fun VenueBookCoverCard(
                     modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)),
                 )
             } else {
-                BookEmblemIcon(
-                    emblem = book.emblem,
-                    tint = book.textColor,
-                    size = 38.dp,
-                )
+                BookEmblemIcon(emblem = book.emblem, tint = book.textColor, size = 38.dp)
             }
             Text(
                 text = book.title,
@@ -603,7 +596,7 @@ fun VenueBookCoverCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = book.subtitle,
+                text = if (recipeCount == 1) "1 Recipe" else "$recipeCount Recipes",
                 color = book.textColor.copy(alpha = 0.80f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
@@ -622,6 +615,7 @@ private fun EditMenuBookCoverSheet(
     onDismiss: () -> Unit,
     onSave: (String, Long, Long, BookMaterial, BookTypography, BookEmblem, String?) -> Unit,
 ) {
+    BackHandler(onBack = onDismiss)
     val palette = LocalBarPrepPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
@@ -677,9 +671,7 @@ private fun EditMenuBookCoverSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDismiss) {
-                    Text("Close", color = palette.secondaryText)
-                }
+                TextButton(onClick = onDismiss) { Text("Close", color = palette.secondaryText) }
                 Text("Edit Menu Book Cover", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.primaryText)
                 TextButton(onClick = { previewMode = !previewMode }) {
                     Text(if (previewMode) "Edit" else "Preview", color = palette.goldenCrema)
@@ -689,7 +681,7 @@ private fun EditMenuBookCoverSheet(
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 VenueBookCoverCard(
                     book = previewBook,
-                    prepAlert = null,
+                    recipeCount = recipeCount,
                     modifier = Modifier.width(156.dp),
                     onClick = {},
                 )
@@ -703,6 +695,7 @@ private fun EditMenuBookCoverSheet(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
+
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Cover Background & Material", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.primaryText)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -755,7 +748,7 @@ private fun EditMenuBookCoverSheet(
                             Text("+ Upload Logo", color = palette.goldenCrema, fontSize = 13.sp)
                         }
                         BookEmblem.entries.forEach { em ->
-                            val selected = emblem == em
+                            val selected = emblem == em && logoUri == null
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)
@@ -766,7 +759,10 @@ private fun EditMenuBookCoverSheet(
                                         if (selected) palette.goldenCrema else palette.elevatedBorder,
                                         RoundedCornerShape(12.dp),
                                     )
-                                    .clickable { emblem = em },
+                                    .clickable {
+                                        emblem = em
+                                        logoUri = null
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 BookEmblemIcon(emblem = em, tint = palette.warmOatCream, size = 24.dp)
@@ -796,7 +792,6 @@ private fun EditMenuBookCoverSheet(
                 }
             }
 
-            // Button to Progress (#4)
             MorphProgressButton(
                 text = "Save Cover Style",
                 doneText = "Saved",
@@ -813,51 +808,112 @@ private fun EditMenuBookCoverSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Active for: ${book.title} · $recipeCount Recipes", fontSize = 13.sp, color = palette.secondaryText)
-                Text("›", color = palette.secondaryText, fontSize = 18.sp)
+                ForwardChevronIcon(tint = palette.secondaryText, size = 14.dp)
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddMenuBookDialog(
+private fun AddMenuBookSheet(
+    fastMode: Boolean,
     onDismiss: () -> Unit,
-    onAdd: (String, Boolean) -> Unit,
+    onAdd: (String, Long, Long, BookEmblem) -> Unit,
 ) {
+    BackHandler(onBack = onDismiss)
     val palette = LocalBarPrepPalette.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by remember { mutableStateOf("") }
-    var isCoffee by remember { mutableStateOf(true) }
+    var showError by remember { mutableStateOf(false) }
+    var coverHex by remember { mutableLongStateOf(0xFF6B8064L) }
+    var textHex by remember { mutableLongStateOf(0xFFD9B878L) }
+    var emblem by remember { mutableStateOf(BookEmblem.BARPREP_CUP) }
 
-    AlertDialog(
+    val swatches = listOf(
+        0xFF6B8064L to 0xFFD9B878L,
+        0xFF5A7478L to 0xFFD9B878L,
+        0xFFE4DCCDL to 0xFF5F7659L,
+        0xFFB86E4BL to 0xFFEFEADFL,
+    )
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = palette.elevated,
-        titleContentColor = palette.primaryText,
-        textContentColor = palette.secondaryText,
-        title = { Text("Add New Menu Book", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Venue / Book Title") },
-                    singleLine = true,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = isCoffee, onClick = { isCoffee = true }, label = { Text("Coffee / Roastery") })
-                    FilterChip(selected = !isCoffee, onClick = { isCoffee = false }, label = { Text("Cocktail Bar") })
+        sheetState = sheetState,
+        containerColor = palette.canvas,
+        contentColor = palette.primaryText,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Add New Menu Book", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.primaryText)
+            OutlinedTextField(
+                value = title,
+                onValueChange = {
+                    title = it
+                    if (it.isNotBlank()) showError = false
+                },
+                label = { Text("Book / Shop Name") },
+                isError = showError,
+                supportingText = if (showError) {
+                    { Text("Please enter a book name", color = palette.roastedTerracotta) }
+                } else null,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                swatches.forEach { (bg, fg) ->
+                    val selected = coverHex == bg
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Color(bg))
+                            .border(if (selected) 3.dp else 1.dp, if (selected) palette.goldenCrema else palette.elevatedBorder, CircleShape)
+                            .clickable {
+                                coverHex = bg
+                                textHex = fg
+                            },
+                    )
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { if (title.isNotBlank()) onAdd(title.trim(), isCoffee) },
-                colors = ButtonDefaults.buttonColors(containerColor = palette.sageMoss, contentColor = palette.warmOatCream),
-            ) {
-                Text("Create Book")
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BookEmblem.entries.forEach { em ->
+                    val selected = emblem == em
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) palette.sageMoss else palette.elevated)
+                            .clickable { emblem = em },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BookEmblemIcon(emblem = em, tint = palette.warmOatCream, size = 24.dp)
+                    }
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = palette.secondaryText) }
-        },
-    )
+
+            MorphProgressButton(
+                text = "Create Book",
+                doneText = "Created",
+                containerColor = palette.sageMoss,
+                contentColor = palette.warmOatCream,
+                fastMode = fastMode,
+                onAction = {
+                    if (title.isBlank()) {
+                        showError = true
+                    } else {
+                        onAdd(title.trim(), coverHex, textHex, emblem)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
 }

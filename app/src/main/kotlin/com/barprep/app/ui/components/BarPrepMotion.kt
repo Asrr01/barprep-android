@@ -46,6 +46,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -71,9 +73,11 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -413,8 +417,9 @@ fun ExpandableSearchPill(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBarPrepPalette.current
+    val focusManager = LocalFocusManager.current
     val pillWidth by animateDpAsState(
-        targetValue = if (expanded) 220.dp else 44.dp,
+        targetValue = if (expanded) 248.dp else 44.dp,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
         label = "searchExpand",
     )
@@ -435,28 +440,31 @@ fun ExpandableSearchPill(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 textStyle = TextStyle(color = palette.primaryText, fontSize = 14.sp),
                 cursorBrush = SolidColor(palette.goldenCrema),
                 modifier = Modifier.weight(1f),
                 decorationBox = { inner ->
                     if (query.isEmpty()) {
-                        Text("Search...", color = palette.captionText, fontSize = 14.sp)
+                        Text("Search drinks, books...", color = palette.captionText, fontSize = 14.sp)
                     }
                     inner()
                 },
             )
-            Text(
-                text = "✕",
-                color = palette.secondaryText,
-                fontSize = 14.sp,
+            Box(
                 modifier = Modifier
+                    .size(32.dp)
                     .clip(CircleShape)
                     .clickable {
                         onQueryChange("")
+                        focusManager.clearFocus()
                         onToggleExpand()
-                    }
-                    .padding(4.dp),
-            )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                CloseIcon(tint = palette.secondaryText, size = 14.dp)
+            }
         } else {
             Box(
                 modifier = Modifier
