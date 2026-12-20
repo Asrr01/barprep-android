@@ -20,7 +20,7 @@ class BarPrepState(context: Context) {
     var darkOliveTheme by mutableStateOf(prefs.getBoolean("dark_olive_theme", true))
         private set
 
-    var fastMode by mutableStateOf(prefs.getBoolean("fast_mode", false))
+    var fastMode by mutableStateOf(prefs.getBoolean("fast_mode", true))
         private set
 
     var nowMillis by mutableLongStateOf(System.currentTimeMillis())
@@ -32,6 +32,7 @@ class BarPrepState(context: Context) {
     val dialIns = mutableStateListOf<DialInEntry>()
     val activeTimers = mutableStateListOf<ActiveTimer>()
     val favoriteRecipeIds = mutableStateListOf<String>()
+    val eightySixedIngredients = mutableStateListOf<String>()
 
     init {
         books.addAll(loadBooks())
@@ -39,6 +40,7 @@ class BarPrepState(context: Context) {
         prepBatches.addAll(loadBatches())
         dialIns.addAll(loadDialIns())
         favoriteRecipeIds.addAll(loadFavoriteRecipeIds())
+        eightySixedIngredients.addAll(loadEightySixed())
     }
 
     fun toggleTheme() {
@@ -61,6 +63,30 @@ class BarPrepState(context: Context) {
         }
         prefs.edit().putStringSet("favorite_recipe_ids", favoriteRecipeIds.toSet()).apply()
     }
+
+    fun isIngredientEightySixed(name: String): Boolean =
+        eightySixedIngredients.any { it.equals(name.trim(), ignoreCase = true) }
+
+    fun toggleIngredientEightySix(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val existingIdx = eightySixedIngredients.indexOfFirst { it.equals(clean, ignoreCase = true) }
+        if (existingIdx >= 0) {
+            eightySixedIngredients.removeAt(existingIdx)
+        } else {
+            eightySixedIngredients.add(0, clean)
+        }
+        prefs.edit().putStringSet("eighty_sixed_set", eightySixedIngredients.toSet()).apply()
+    }
+
+    fun recipeEightySixedItems(recipe: RecipeSpec): List<String> =
+        recipe.ingredients.map { it.name }.filter { isIngredientEightySixed(it) }
+
+    fun allKnownIngredients(): List<String> =
+        recipes.flatMap { r -> r.ingredients.map { it.name } }.distinct().sorted()
+
+    private fun loadEightySixed(): List<String> =
+        prefs.getStringSet("eighty_sixed_set", emptySet())?.toList()?.sorted() ?: emptyList()
 
     fun tickTimers() {
         nowMillis = System.currentTimeMillis()
@@ -129,6 +155,7 @@ class BarPrepState(context: Context) {
 
     fun updateBookCover(
         bookId: String,
+        title: String? = null,
         coverColorHex: Long,
         textColorHex: Long,
         material: BookMaterial,
@@ -139,6 +166,7 @@ class BarPrepState(context: Context) {
         val idx = books.indexOfFirst { it.id == bookId }
         if (idx >= 0) {
             books[idx] = books[idx].copy(
+                title = title?.trim()?.takeIf { it.isNotEmpty() } ?: books[idx].title,
                 coverColorHex = coverColorHex,
                 textColorHex = textColorHex,
                 material = material,

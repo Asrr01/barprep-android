@@ -29,7 +29,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -195,7 +197,7 @@ fun RecipesScreen(
                     FilterChip(
                         selected = selected,
                         onClick = { tempFilter = t },
-                        modifier = Modifier.height(40.dp),
+                        modifier = Modifier.height(44.dp),
                         label = { Text(t) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = palette.softEucalyptus,
@@ -258,6 +260,7 @@ fun RecipesScreen(
                 pair.forEach { recipe ->
                     SimpleDrinkTileCard(
                         recipe = recipe,
+                        hasEightySix = state.recipeEightySixedItems(recipe).isNotEmpty(),
                         modifier = Modifier
                             .weight(1f)
                             .dragLift(),
@@ -301,15 +304,20 @@ fun RecipesScreen(
 }
 
 @Composable
-private fun SimpleDrinkTileCard(
+fun SimpleDrinkTileCard(
     recipe: RecipeSpec,
+    hasEightySix: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val palette = LocalBarPrepPalette.current
     Surface(
         modifier = modifier
-            .border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp))
+            .border(
+                1.dp,
+                if (hasEightySix) palette.roastedTerracotta else palette.elevatedBorder,
+                RoundedCornerShape(20.dp),
+            )
             .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick),
         color = palette.elevated,
@@ -323,8 +331,22 @@ private fun SimpleDrinkTileCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = if (hasEightySix) Arrangement.SpaceBetween else Arrangement.End,
             ) {
+                if (hasEightySix) {
+                    Surface(
+                        color = palette.roastedTerracotta,
+                        shape = RoundedCornerShape(999.dp),
+                    ) {
+                        Text(
+                            text = "86'd",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.warmOatCream,
+                        )
+                    }
+                }
                 Surface(
                     color = if (recipe.isSignature) palette.roastedTerracotta else palette.sageMoss,
                     shape = RoundedCornerShape(999.dp),
@@ -384,6 +406,9 @@ fun RecipeDetailScreen(
     var multiplier by remember(recipe.id) { mutableFloatStateOf(1f) }
     var dilutionPct by remember(recipe.id) { mutableIntStateOf(recipe.defaultDilutionPct) }
     var showDilutionSlider by remember(recipe.id) { mutableStateOf(recipe.defaultDilutionPct > 0) }
+    var isSlidingDilution by remember { mutableStateOf(false) }
+    var showCustomMultiplierDialog by remember { mutableStateOf(false) }
+    var customMultText by remember { mutableStateOf("") }
     var inServiceMode by remember(recipe.id) { mutableStateOf(false) }
     var showEditSheet by remember(recipe.id) { mutableStateOf(false) }
     val completedSteps = remember(recipe.id) { mutableStateListOf<Int>() }
@@ -576,6 +601,26 @@ fun RecipeDetailScreen(
                 }
             }
 
+            // 86'd Ingredient Banner
+            val eightySixed = state.recipeEightySixedItems(recipe)
+            if (eightySixed.isNotEmpty()) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, palette.roastedTerracotta, RoundedCornerShape(14.dp)),
+                    shape = RoundedCornerShape(14.dp),
+                    color = palette.roastedTerracotta.copy(alpha = 0.16f),
+                ) {
+                    Text(
+                        text = "86'd Ingredient Out of Stock: ${eightySixed.joinToString(", ")}",
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.roastedTerracotta,
+                    )
+                }
+            }
+
             // Coffee Venue Dial-In Quick-Link
             if (venue?.isCoffeeVenue == true) {
                 val locked = state.latestLockedDialIn(venue.id)
@@ -663,6 +708,21 @@ fun RecipeDetailScreen(
                                 )
                             }
                         }
+                        FilterChip(
+                            selected = multiplier !in listOf(1f, 2f, 5f),
+                            onClick = {
+                                customMultText = formatScaledQty(multiplier.toDouble())
+                                showCustomMultiplierDialog = true
+                            },
+                            modifier = Modifier.height(44.dp),
+                            label = { Text("Custom…") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = palette.goldenCrema,
+                                selectedLabelColor = palette.warmOlive,
+                                containerColor = palette.canvas,
+                                labelColor = palette.secondaryText,
+                            ),
+                        )
                     }
 
                     if (showDilutionSlider) {
@@ -674,7 +734,11 @@ fun RecipeDetailScreen(
                             )
                             Slider(
                                 value = dilutionPct.toFloat(),
-                                onValueChange = { dilutionPct = it.roundToInt() },
+                                onValueChange = {
+                                    isSlidingDilution = true
+                                    dilutionPct = it.roundToInt()
+                                },
+                                onValueChangeFinished = { isSlidingDilution = false },
                                 valueRange = 0f..30f,
                                 colors = SliderDefaults.colors(
                                     thumbColor = palette.softEucalyptus,
@@ -723,6 +787,7 @@ fun RecipeDetailScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     recipe.ingredients.forEach { ing ->
+                        val is86d = state.isIngredientEightySixed(ing.name)
                         val qtyText = if (ing.quantity != null) {
                             val scaled = if (ing.isScalable) ing.quantity * multiplier else ing.quantity
                             "${formatScaledQty(scaled)} ${ing.unit}"
@@ -735,16 +800,39 @@ fun RecipeDetailScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(ing.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = palette.primaryText)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = ing.name,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (is86d) palette.roastedTerracotta else palette.primaryText,
+                                    )
+                                    if (is86d) {
+                                        Text(
+                                            text = "86'd",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.roastedTerracotta,
+                                        )
+                                    }
+                                }
                                 if (ing.secondaryLabel != null) {
                                     Text(ing.secondaryLabel, fontSize = 13.sp, color = palette.secondaryText)
                                 }
                             }
-                            OdometerText(
-                                text = qtyText,
-                                style = MaterialTheme.typography.bodyLarge.tabular().copy(fontWeight = FontWeight.Bold),
-                                color = if (multiplier != 1f && ing.isScalable) palette.goldenCrema else palette.primaryText,
-                            )
+                            if (state.fastMode || isSlidingDilution) {
+                                Text(
+                                    text = qtyText,
+                                    style = MaterialTheme.typography.bodyLarge.tabular().copy(fontWeight = FontWeight.Bold),
+                                    color = if (multiplier != 1f && ing.isScalable) palette.goldenCrema else palette.primaryText,
+                                )
+                            } else {
+                                OdometerText(
+                                    text = qtyText,
+                                    style = MaterialTheme.typography.bodyLarge.tabular().copy(fontWeight = FontWeight.Bold),
+                                    color = if (multiplier != 1f && ing.isScalable) palette.goldenCrema else palette.primaryText,
+                                )
+                            }
                         }
                     }
                     if (dilutionPct > 0 && dilutionWaterMl > 0) {
@@ -937,6 +1025,41 @@ fun RecipeDetailScreen(
             },
         )
     }
+
+    if (showCustomMultiplierDialog) {
+        AlertDialog(
+            onDismissRequest = { showCustomMultiplierDialog = false },
+            containerColor = palette.elevated,
+            title = { Text("Custom Batch Multiplier", color = palette.primaryText, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = customMultText,
+                    onValueChange = { customMultText = it },
+                    label = { Text("Multiplier (e.g. 3.5 or 12)") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val parsed = customMultText.toFloatOrNull()
+                        if (parsed != null && parsed > 0f) {
+                            multiplier = parsed
+                            showCustomMultiplierDialog = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.sageMoss, contentColor = palette.warmOatCream),
+                ) {
+                    Text("Apply")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomMultiplierDialog = false }) {
+                    Text("Cancel", color = palette.secondaryText)
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -950,6 +1073,12 @@ private fun ServiceModeOverlay(
     val context = LocalContext.current
     var stepIndex by remember { mutableIntStateOf(0) }
     var showNotes by remember { mutableStateOf(false) }
+    var sunlightMode by remember { mutableStateOf(!palette.isDark) }
+
+    val bgCanvas = if (sunlightMode) Color(0xFFEFEADF) else Color(0xFF303D2E)
+    val cardSurface = if (sunlightMode) Color(0xFFF7F3EA) else Color(0xFF41513D)
+    val textPrimary = if (sunlightMode) Color(0xFF303D2E) else Color(0xFFEFEADF)
+    val textSecondary = if (sunlightMode) Color(0xB3303D2E) else palette.secondaryText
 
     // Screen Wake-Lock (FLAG_KEEP_SCREEN_ON) while Service Mode is visible
     DisposableEffect(Unit) {
@@ -967,7 +1096,7 @@ private fun ServiceModeOverlay(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF303D2E))
+            .background(bgCanvas)
             .statusBarsPadding()
             .padding(18.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -981,7 +1110,7 @@ private fun ServiceModeOverlay(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFF41513D))
+                    .background(cardSurface)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -993,8 +1122,8 @@ private fun ServiceModeOverlay(
                         .background(palette.roastedTerracotta),
                 )
                 Text(
-                    text = "Screen Awake · Service Mode",
-                    color = palette.warmOatCream,
+                    text = "Awake · Service",
+                    color = textPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -1003,7 +1132,7 @@ private fun ServiceModeOverlay(
             if (multiplier != 1f) {
                 Surface(color = palette.goldenCrema, shape = RoundedCornerShape(999.dp)) {
                     Text(
-                        text = "${formatScaledQty(multiplier.toDouble())}x Batch",
+                        text = "${formatScaledQty(multiplier.toDouble())}x",
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         color = palette.warmOlive,
                         fontWeight = FontWeight.Bold,
@@ -1012,15 +1141,24 @@ private fun ServiceModeOverlay(
                 }
             }
 
-            Button(
-                onClick = onExit,
-                modifier = Modifier.height(44.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF41513D),
-                    contentColor = palette.warmOatCream,
-                ),
-            ) {
-                Text("Exit", fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(
+                    onClick = { sunlightMode = !sunlightMode },
+                    modifier = Modifier.height(44.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                ) {
+                    Text(if (sunlightMode) "Dark" else "Light", color = textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = onExit,
+                    modifier = Modifier.height(44.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cardSurface,
+                        contentColor = textPrimary,
+                    ),
+                ) {
+                    Text("Exit", fontWeight = FontWeight.Bold)
+                }
             }
         }
 
@@ -1035,7 +1173,7 @@ private fun ServiceModeOverlay(
                 text = recipe.name,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
-                color = palette.warmOatCream,
+                color = textPrimary,
             )
 
             // Enlarged Ingredient Weights (24sp+ tabular)
@@ -1051,13 +1189,13 @@ private fun ServiceModeOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(ing.name, fontSize = 19.sp, color = palette.secondaryText, modifier = Modifier.weight(1f))
+                    Text(ing.name, fontSize = 19.sp, color = textSecondary, modifier = Modifier.weight(1f))
                     Text(
                         text = qtyText,
                         style = MaterialTheme.typography.headlineSmall.tabular(),
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
-                        color = palette.warmOatCream,
+                        color = textPrimary,
                     )
                 }
             }
@@ -1077,7 +1215,7 @@ private fun ServiceModeOverlay(
                             }
                         },
                     shape = RoundedCornerShape(22.dp),
-                    color = Color(0xFF41513D),
+                    color = cardSurface,
                 ) {
                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
@@ -1090,13 +1228,13 @@ private fun ServiceModeOverlay(
                             text = currentStep.title,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
-                            color = palette.warmOatCream,
+                            color = textPrimary,
                         )
                         Text(
                             text = currentStep.description,
                             fontSize = 17.sp,
                             lineHeight = 24.sp,
-                            color = palette.warmOatCream.copy(alpha = 0.90f),
+                            color = textPrimary.copy(alpha = 0.90f),
                         )
                         if (currentStep.timerSeconds != null && timerId != null) {
                             val rem = activeTimer?.remainingSeconds ?: currentStep.timerSeconds
@@ -1153,7 +1291,7 @@ private fun ServiceModeOverlay(
                     .height(60.dp),
                 shape = RoundedCornerShape(18.dp),
             ) {
-                Text("‹ Prev", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.warmOatCream)
+                Text("‹ Prev", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = textPrimary)
             }
             Button(
                 onClick = { if (stepIndex < recipe.steps.lastIndex) stepIndex++ else onExit() },

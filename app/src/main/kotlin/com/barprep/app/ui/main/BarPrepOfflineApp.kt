@@ -148,10 +148,11 @@ fun BarPrepOfflineApp() {
                 val runningTimer = state.activeTimers.firstOrNull { it.isRunning || it.remainingSeconds > 0 }
                 val bottomPad = if (runningTimer != null) 144.dp else 88.dp
 
-                val alertCount = state.prepBatches.count {
+                val prepAlertCount = state.prepBatches.count {
                     val st = it.status(state.nowMillis)
                     st == PrepStatus.EXPIRING_SOON || st == PrepStatus.EXPIRED
                 }
+                val alertCount = prepAlertCount + state.eightySixedIngredients.size
 
                 // Top-edge Soft Eucalyptus ambient glow
                 Box(
@@ -205,8 +206,14 @@ fun BarPrepOfflineApp() {
 
                             Box {
                                 CircularHeaderButton(
-                                    label = "Prep Expiration Alerts",
-                                    onClick = { activeTab = BarPrepTab.PREP },
+                                    label = "Prep Expiration and 86d Alerts",
+                                    onClick = {
+                                        activeTab = if (state.eightySixedIngredients.isNotEmpty() && prepAlertCount == 0) {
+                                            BarPrepTab.TEAM
+                                        } else {
+                                            BarPrepTab.PREP
+                                        }
+                                    },
                                 ) {
                                     Canvas(modifier = Modifier.size(18.dp)) {
                                         drawArc(

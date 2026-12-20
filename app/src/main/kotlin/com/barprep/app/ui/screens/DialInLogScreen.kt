@@ -287,6 +287,8 @@ private fun LogShotBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var beanName by remember { mutableStateOf(seed?.beanName ?: "House Seasonal Blend") }
+    var roastDays by remember { mutableIntStateOf(seed?.roastDaysOff ?: 9) }
+    var waterTempC by remember { mutableIntStateOf(seed?.waterTempC ?: 93) }
     var grinder by remember { mutableDoubleStateOf(seed?.grinderSetting ?: 2.4) }
     var dose by remember { mutableDoubleStateOf(seed?.doseGrams ?: 18.0) }
     var yieldG by remember { mutableDoubleStateOf(seed?.yieldGrams ?: 36.0) }
@@ -322,6 +324,8 @@ private fun LogShotBottomSheet(
                 singleLine = true,
             )
 
+            StepperRow("Roast Days Off", "${roastDays}d", { if (roastDays > 0) roastDays-- }, { roastDays++ })
+            StepperRow("Water Temp (°C)", "${waterTempC}°C", { if (waterTempC > 80) waterTempC-- }, { if (waterTempC < 100) waterTempC++ })
             StepperRow("Grinder Setting", String.format(Locale.US, "%.1f", grinder), { grinder = ((grinder - 0.1) * 10).roundToInt() / 10.0 }, { grinder = ((grinder + 0.1) * 10).roundToInt() / 10.0 })
             StepperRow("Dose (g)", String.format(Locale.US, "%.1f", dose), { dose = ((dose - 0.1) * 10).roundToInt() / 10.0 }, { dose = ((dose + 0.1) * 10).roundToInt() / 10.0 })
             StepperRow("Yield (g)", String.format(Locale.US, "%.1f", yieldG), { yieldG = ((yieldG - 0.5) * 10).roundToInt() / 10.0 }, { yieldG = ((yieldG + 0.5) * 10).roundToInt() / 10.0 })
@@ -382,11 +386,12 @@ private fun LogShotBottomSheet(
                             id = "dial-${System.currentTimeMillis()}",
                             venueId = venueId,
                             beanName = beanName.ifBlank { "House Seasonal Blend" },
-                            roastDaysOff = seed?.roastDaysOff ?: 9,
+                            roastDaysOff = roastDays,
                             grinderSetting = grinder,
                             doseGrams = dose,
                             yieldGrams = yieldG,
                             timeSeconds = timeS,
+                            waterTempC = waterTempC,
                             tastingTags = selectedTags.toList(),
                             notes = notes,
                             isLockedIn = lockIn,

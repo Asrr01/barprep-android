@@ -2,6 +2,7 @@ package com.barprep.app.ui.screens
 
 import android.content.Intent
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,10 +12,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -50,6 +54,7 @@ fun TeamScreen(
     var toggleOrigin by remember { mutableStateOf(Offset(700f, 360f)) }
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
+    var ingredientSearch by remember { mutableStateOf("") }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -70,6 +75,58 @@ fun TeamScreen(
             )
         }
 
+        // 86'd / Out-of-Stock Ingredient Tracker
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp)),
+                shape = RoundedCornerShape(20.dp),
+                color = palette.elevated,
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "86'D / OUT-OF-STOCK INGREDIENTS (${state.eightySixedIngredients.size})",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.roastedTerracotta,
+                    )
+                    OutlinedTextField(
+                        value = ingredientSearch,
+                        onValueChange = { ingredientSearch = it },
+                        placeholder = { Text("Tap an ingredient to 86 or restore...") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    val matchingIngredients = state.allKnownIngredients().filter {
+                        ingredientSearch.isBlank() || it.contains(ingredientSearch.trim(), ignoreCase = true)
+                    }.take(18)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        matchingIngredients.forEach { ingName ->
+                            val is86d = state.isIngredientEightySixed(ingName)
+                            FilterChip(
+                                selected = is86d,
+                                onClick = { state.toggleIngredientEightySix(ingName) },
+                                modifier = Modifier.height(44.dp),
+                                label = { Text(if (is86d) "86'd: $ingName" else ingName) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = palette.roastedTerracotta,
+                                    selectedLabelColor = palette.warmOatCream,
+                                    containerColor = palette.canvas,
+                                    labelColor = palette.secondaryText,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Surface(
                 modifier = Modifier
@@ -87,7 +144,6 @@ fun TeamScreen(
                         Text("Dark Olive Canvas", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.primaryText)
                         Text("Low-glare backdrop for bars & cafés (off = Warm Oat Light)", fontSize = 12.sp, color = palette.secondaryText)
                     }
-                    // Toggle Smash (#1) + Ink Wipe (#8)
                     SmashToggle(
                         checked = state.darkOliveTheme,
                         onCheckedChange = { targetDark ->
@@ -98,23 +154,6 @@ fun TeamScreen(
                             toggleOrigin = Offset(pos.x + coords.size.width / 2f, pos.y + coords.size.height / 2f)
                         },
                     )
-                }
-            }
-        }
-
-        item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp)),
-                shape = RoundedCornerShape(20.dp),
-                color = palette.elevated,
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("SHIFT ROSTER", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.softEucalyptus)
-                    RosterRow("Maya Santos", "Head Barista · Opening", "06:00 AM – 02:00 PM")
-                    RosterRow("Sam Rivera", "Espresso Lead · Dial-In", "07:00 AM – 03:00 PM")
-                    RosterRow("Leo Cruz", "Barista · Mid Shift", "11:00 AM – 07:00 PM")
                 }
             }
         }
@@ -153,6 +192,23 @@ fun TeamScreen(
                 color = palette.elevated,
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("SHIFT ROSTER", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.softEucalyptus)
+                    RosterRow("Maya Santos", "Head Barista · Opening", "06:00 AM – 02:00 PM")
+                    RosterRow("Sam Rivera", "Espresso Lead · Dial-In", "07:00 AM – 03:00 PM")
+                    RosterRow("Leo Cruz", "Barista · Mid Shift", "11:00 AM – 07:00 PM")
+                }
+            }
+        }
+
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp)),
+                shape = RoundedCornerShape(20.dp),
+                color = palette.elevated,
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("OFFLINE STORAGE & BACKUP", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.goldenCrema)
                     Text(
                         "${state.books.size} Menu Books · ${state.recipes.size} Recipes · ${state.prepBatches.size} Prep Batches",
@@ -161,7 +217,7 @@ fun TeamScreen(
                         color = palette.primaryText,
                     )
                     Text(
-                        "All recipes, cover styles, dial-in logs, and prep timers are stored locally on your device.",
+                        "All recipes, cover styles, dial-in logs, 86'd items, and prep timers are stored locally on your device.",
                         fontSize = 12.sp,
                         color = palette.secondaryText,
                     )
