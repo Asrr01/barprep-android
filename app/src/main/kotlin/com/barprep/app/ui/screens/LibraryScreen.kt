@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,7 +38,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barprep.app.data.BarPrepState
@@ -66,6 +69,12 @@ import com.barprep.app.data.BookTypography
 import com.barprep.app.data.PrepStatus
 import com.barprep.app.data.VenueBook
 import com.barprep.app.ui.components.BookEmblemIcon
+import com.barprep.app.ui.components.MorphProgressButton
+import com.barprep.app.ui.components.OriginAwareMenu
+import com.barprep.app.ui.components.carouselDepth
+import com.barprep.app.ui.components.dragLift
+import com.barprep.app.ui.components.rememberScrollVelocityTilt
+import com.barprep.app.ui.components.velocityTilt
 import com.barprep.app.ui.theme.LocalBarPrepPalette
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,14 +82,15 @@ import com.barprep.app.ui.theme.LocalBarPrepPalette
 fun LibraryScreen(
     state: BarPrepState,
     searchQuery: String,
-    onSearchChange: (String) -> Unit,
     onOpenBook: (VenueBook) -> Unit,
-    bottomContentPadding: androidx.compose.ui.unit.Dp,
+    bottomContentPadding: Dp,
 ) {
     val palette = LocalBarPrepPalette.current
-    var activeFilter by remember { mutableStateOf("My Bars") }
+    var activeFilter by remember { mutableStateOf("All Books") }
     var editingBook by remember { mutableStateOf<VenueBook?>(null) }
     var showAddBookDialog by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val tilt = rememberScrollVelocityTilt(listState)
 
     val filters = listOf("All Books", "My Bars", "Shared", "Favorites")
 
@@ -102,44 +112,56 @@ fun LibraryScreen(
     val rows = filteredBooks.chunked(2)
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = 8.dp,
+            top = 4.dp,
             bottom = bottomContentPadding + 16.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchChange,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = {
-                    Text(
-                        "Search books, bars, recipes...",
-                        color = palette.captionText,
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Venue Menu Library",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.primaryText,
+                )
+                Text(
+                    text = "Select a bar or shop book to open",
+                    fontSize = 14.sp,
+                    color = palette.secondaryText,
+                )
+            }
+        }
+
+        // Featured Books Carousel with Carousel Depth (#12)
+        if (filteredBooks.isNotEmpty() && searchQuery.isBlank()) {
+            item {
+                val pagerState = rememberPagerState(pageCount = { filteredBooks.size })
+                HorizontalPager(
+                    state = pagerState,
+                    contentPadding = PaddingValues(horizontal = 64.dp),
+                    pageSpacing = 14.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { page ->
+                    val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                    val book = filteredBooks[page]
+                    VenueBookCoverCard(
+                        book = book,
+                        prepAlert = state.venueHasExpiringOrExpired(book.id),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .carouselDepth(pageOffset),
+                        onClick = { onOpenBook(book) },
+                        onEditCover = { editingBook = book },
+                        onToggleFavorite = { state.toggleBookFavorite(book.id) },
                     )
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = palette.elevated,
-                    unfocusedContainerColor = palette.elevated,
-                    focusedBorderColor = palette.softEucalyptus,
-                    unfocusedBorderColor = palette.elevatedBorder,
-                    focusedTextColor = palette.primaryText,
-                    unfocusedTextColor = palette.primaryText,
-                ),
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        TextButton(onClick = { onSearchChange("") }) {
-                            Text("Clear", color = palette.goldenCrema)
-                        }
-                    }
-                },
-            )
+                }
+            }
         }
 
         item {
@@ -179,29 +201,13 @@ fun LibraryScreen(
             }
         }
 
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Venue Menu Library",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.primaryText,
-                )
-                Text(
-                    text = "Select a bar or shop book to open",
-                    fontSize = 14.sp,
-                    color = palette.secondaryText,
-                )
-            }
-        }
-
         if (rows.isEmpty()) {
             item {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, palette.elevatedBorder, RoundedCornerShape(18.dp)),
-                    shape = RoundedCornerShape(18.dp),
+                        .border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp)),
+                    shape = RoundedCornerShape(20.dp),
                     color = palette.elevated,
                 ) {
                     Column(
@@ -214,10 +220,7 @@ fun LibraryScreen(
                             color = palette.primaryText,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(onClick = {
-                            activeFilter = "All Books"
-                            onSearchChange("")
-                        }) {
+                        OutlinedButton(onClick = { activeFilter = "All Books" }) {
                             Text("Show All Books", color = palette.goldenCrema)
                         }
                     }
@@ -225,7 +228,11 @@ fun LibraryScreen(
             }
         } else {
             items(rows) { pair ->
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .velocityTilt(tilt),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -234,27 +241,26 @@ fun LibraryScreen(
                             VenueBookCoverCard(
                                 book = book,
                                 prepAlert = state.venueHasExpiringOrExpired(book.id),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .dragLift(),
                                 onClick = { onOpenBook(book) },
                                 onEditCover = { editingBook = book },
+                                onToggleFavorite = { state.toggleBookFavorite(book.id) },
                             )
                         }
                         if (pair.size == 1) {
                             Spacer(modifier = Modifier.weight(1f))
                         }
                     }
-                    // Warm wood/bronze shelf ledge with subtle contact shadow
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(10.dp)
+                            .height(8.dp)
                             .clip(RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp))
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(
-                                        Color(0xFF6B523E),
-                                        Color(0xFF473628),
-                                    ),
+                                    listOf(Color(0xFF6B523E), Color(0xFF473628)),
                                 ),
                             ),
                     )
@@ -327,8 +333,11 @@ fun VenueBookCoverCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onEditCover: (() -> Unit)? = null,
+    onToggleFavorite: (() -> Unit)? = null,
 ) {
     val palette = LocalBarPrepPalette.current
+    var menuExpanded by remember { mutableStateOf(false) }
+
     val fontFamily = when (book.typography) {
         BookTypography.SERIF -> FontFamily.Serif
         BookTypography.MODERN -> FontFamily.SansSerif
@@ -337,15 +346,13 @@ fun VenueBookCoverCard(
 
     Box(
         modifier = modifier
-            .aspectRatio(0.74f)
-            .shadow(8.dp, RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 14.dp, bottomEnd = 14.dp))
-            .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 14.dp, bottomEnd = 14.dp))
+            .aspectRatio(0.76f)
+            .shadow(8.dp, RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 16.dp, bottomEnd = 16.dp))
+            .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 16.dp, bottomEnd = 16.dp))
             .background(book.coverColor)
             .clickable(onClick = onClick),
     ) {
-        // Subtle material texture overlay
         Canvas(modifier = Modifier.matchParentSize()) {
-            // Book spine crease on left
             drawRect(
                 color = Color.Black.copy(alpha = 0.16f),
                 topLeft = Offset.Zero,
@@ -372,12 +379,11 @@ fun VenueBookCoverCard(
             }
         }
 
-        // Expiring / Expired corner dot
         if (prepAlert != null) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(10.dp)
+                    .align(Alignment.TopStart)
+                    .padding(start = 14.dp, top = 12.dp)
                     .size(10.dp)
                     .clip(CircleShape)
                     .background(
@@ -386,22 +392,34 @@ fun VenueBookCoverCard(
             )
         }
 
-        // Edit Cover action button (44dp touch target)
+        // Origin-Aware Menu (#5)
         if (onEditCover != null) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 10.dp, top = 4.dp)
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.18f))
-                    .clickable(onClick = onEditCover),
-                contentAlignment = Alignment.Center,
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp),
             ) {
-                Text(
-                    text = "✎",
-                    color = book.textColor,
-                    fontSize = 14.sp,
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.18f))
+                        .clickable { menuExpanded = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("•••", color = book.textColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+
+                OriginAwareMenu(
+                    expanded = menuExpanded,
+                    onDismiss = { menuExpanded = false },
+                    items = buildList {
+                        add("Open Book" to onClick)
+                        add("Edit Cover" to onEditCover)
+                        if (onToggleFavorite != null) {
+                            add((if (book.isFavorite) "Unstar" else "Favorite") to onToggleFavorite)
+                        }
+                    },
                 )
             }
         }
@@ -409,7 +427,7 @@ fun VenueBookCoverCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 18.dp, end = 12.dp, top = 28.dp, bottom = 14.dp),
+                .padding(start = 18.dp, end = 12.dp, top = 30.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -417,7 +435,7 @@ fun VenueBookCoverCard(
             BookEmblemIcon(
                 emblem = book.emblem,
                 tint = book.textColor,
-                size = 36.dp,
+                size = 38.dp,
             )
             Text(
                 text = book.title,
@@ -467,12 +485,12 @@ private fun EditMenuBookCoverSheet(
     }
 
     val swatches = listOf(
-        0xFF6B8064L to 0xFFD9B878L, // Sage Moss + Golden Crema
-        0xFF93A88BL to 0xFF303D2EL, // Soft Eucalyptus + Warm Olive
-        0xFFE4DCCDL to 0xFF5F7659L, // Oat Linen + Dark Sage
-        0xFF5A7478L to 0xFFD9B878L, // Slate Juniper + Golden Crema
-        0xFFB86E4BL to 0xFFEFEADFL, // Rich Terracotta + Warm Oat Cream
-        0xFFD9B878L to 0xFF303D2EL, // Golden Crema + Warm Olive
+        0xFF6B8064L to 0xFFD9B878L,
+        0xFF93A88BL to 0xFF303D2EL,
+        0xFFE4DCCDL to 0xFF5F7659L,
+        0xFF5A7478L to 0xFFD9B878L,
+        0xFFB86E4BL to 0xFFEFEADFL,
+        0xFFD9B878L to 0xFF303D2EL,
     )
 
     val previewBook = book.copy(
@@ -505,22 +523,13 @@ private fun EditMenuBookCoverSheet(
                 TextButton(onClick = onDismiss) {
                     Text("Close", color = palette.secondaryText)
                 }
-                Text(
-                    text = "Edit Menu Book Cover",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.primaryText,
-                )
+                Text("Edit Menu Book Cover", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.primaryText)
                 TextButton(onClick = { previewMode = !previewMode }) {
                     Text(if (previewMode) "Edit" else "Preview", color = palette.goldenCrema)
                 }
             }
 
-            // Live Interactive Book Preview
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 VenueBookCoverCard(
                     book = previewBook,
                     prepAlert = null,
@@ -531,16 +540,8 @@ private fun EditMenuBookCoverSheet(
 
             if (!previewMode) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Cover Background & Material",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primaryText,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
+                    Text("Cover Background & Material", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.primaryText)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         swatches.forEach { (bg, fg) ->
                             val selected = coverHex == bg
                             Box(
@@ -561,25 +562,13 @@ private fun EditMenuBookCoverSheet(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BookMaterial.entries.forEach { mat ->
-                            val selected = material == mat
                             FilterChip(
-                                selected = selected,
+                                selected = material == mat,
                                 onClick = { material = mat },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp),
-                                label = {
-                                    Text(
-                                        mat.label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
+                                modifier = Modifier.weight(1f).height(44.dp),
+                                label = { Text(mat.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = palette.sageMoss,
                                     selectedLabelColor = palette.warmOatCream,
@@ -592,21 +581,13 @@ private fun EditMenuBookCoverSheet(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Custom Logo / Brandmark",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primaryText,
-                    )
+                    Text("Custom Logo / Brandmark", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.primaryText)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OutlinedButton(
-                            onClick = { logoPicker.launch("image/*") },
-                            modifier = Modifier.height(44.dp),
-                        ) {
+                        OutlinedButton(onClick = { logoPicker.launch("image/*") }, modifier = Modifier.height(44.dp)) {
                             Text("+ Upload Logo", color = palette.goldenCrema, fontSize = 13.sp)
                         }
                         BookEmblem.entries.forEach { em ->
@@ -624,35 +605,20 @@ private fun EditMenuBookCoverSheet(
                                     .clickable { emblem = em },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                BookEmblemIcon(
-                                    emblem = em,
-                                    tint = palette.warmOatCream,
-                                    size = 24.dp,
-                                )
+                                BookEmblemIcon(emblem = em, tint = palette.warmOatCream, size = 24.dp)
                             }
                         }
                     }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Typography",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primaryText,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                    Text("Typography", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.primaryText)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BookTypography.entries.forEach { type ->
-                            val selected = typography == type
                             FilterChip(
-                                selected = selected,
+                                selected = typography == type,
                                 onClick = { typography = type },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp),
+                                modifier = Modifier.weight(1f).height(44.dp),
                                 label = { Text(type.label) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = palette.sageMoss,
@@ -666,36 +632,22 @@ private fun EditMenuBookCoverSheet(
                 }
             }
 
-            Button(
-                onClick = { onSave(coverHex, textHex, material, typography, emblem, logoUri) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.goldenCrema,
-                    contentColor = palette.warmOlive,
-                ),
-            ) {
-                Text(
-                    "Save Cover Style",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            // Button to Progress (#4)
+            MorphProgressButton(
+                text = "Save Cover Style",
+                doneText = "Saved ✓",
+                containerColor = palette.goldenCrema,
+                contentColor = palette.warmOlive,
+                onAction = { onSave(coverHex, textHex, material, typography, emblem, logoUri) },
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "Active for: ${book.title} · $recipeCount Recipes",
-                    fontSize = 13.sp,
-                    color = palette.secondaryText,
-                )
+                Text("Active for: ${book.title} · $recipeCount Recipes", fontSize = 13.sp, color = palette.secondaryText)
                 Text("›", color = palette.secondaryText, fontSize = 18.sp)
             }
         }
@@ -726,34 +678,21 @@ private fun AddMenuBookDialog(
                     singleLine = true,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = isCoffee,
-                        onClick = { isCoffee = true },
-                        label = { Text("Coffee / Roastery") },
-                    )
-                    FilterChip(
-                        selected = !isCoffee,
-                        onClick = { isCoffee = false },
-                        label = { Text("Cocktail Bar") },
-                    )
+                    FilterChip(selected = isCoffee, onClick = { isCoffee = true }, label = { Text("Coffee / Roastery") })
+                    FilterChip(selected = !isCoffee, onClick = { isCoffee = false }, label = { Text("Cocktail Bar") })
                 }
             }
         },
         confirmButton = {
             Button(
                 onClick = { if (title.isNotBlank()) onAdd(title.trim(), isCoffee) },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.sageMoss,
-                    contentColor = palette.warmOatCream,
-                ),
+                colors = ButtonDefaults.buttonColors(containerColor = palette.sageMoss, contentColor = palette.warmOatCream),
             ) {
                 Text("Create Book")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = palette.secondaryText)
-            }
+            TextButton(onClick = onDismiss) { Text("Cancel", color = palette.secondaryText) }
         },
     )
 }

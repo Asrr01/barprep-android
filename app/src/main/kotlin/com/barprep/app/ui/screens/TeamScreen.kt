@@ -11,24 +11,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barprep.app.data.BarPrepState
+import com.barprep.app.ui.components.SmashToggle
 import com.barprep.app.ui.theme.LocalBarPrepPalette
 
 @Composable
 fun TeamScreen(
     state: BarPrepState,
+    onTriggerInkWipe: (Boolean, Offset) -> Unit,
     bottomContentPadding: Dp,
 ) {
     val palette = LocalBarPrepPalette.current
+    var toggleOrigin by remember { mutableStateOf(Offset(700f, 360f)) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -43,7 +52,7 @@ fun TeamScreen(
         item {
             Text(
                 text = "Team & Shift Settings",
-                fontSize = 22.sp,
+                fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.primaryText,
             )
@@ -53,8 +62,8 @@ fun TeamScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(18.dp)),
-                shape = RoundedCornerShape(18.dp),
+                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp)),
+                shape = RoundedCornerShape(20.dp),
                 color = palette.elevated,
             ) {
                 Row(
@@ -66,9 +75,16 @@ fun TeamScreen(
                         Text("Dark Olive Canvas", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.primaryText)
                         Text("Low-glare backdrop for bars & cafés (off = Warm Oat Light)", fontSize = 12.sp, color = palette.secondaryText)
                     }
-                    Switch(
+                    // Toggle Smash (#1) + Ink Wipe (#8)
+                    SmashToggle(
                         checked = state.darkOliveTheme,
-                        onCheckedChange = { state.toggleTheme() },
+                        onCheckedChange = { targetDark ->
+                            onTriggerInkWipe(targetDark, toggleOrigin)
+                        },
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            val pos = coords.positionInRoot()
+                            toggleOrigin = Offset(pos.x + coords.size.width / 2f, pos.y + coords.size.height / 2f)
+                        },
                     )
                 }
             }
@@ -78,11 +94,11 @@ fun TeamScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(18.dp)),
-                shape = RoundedCornerShape(18.dp),
+                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp)),
+                shape = RoundedCornerShape(20.dp),
                 color = palette.elevated,
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("SHIFT ROSTER", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.softEucalyptus)
                     RosterRow("Maya Santos", "Head Barista · Opening", "06:00 AM – 02:00 PM")
                     RosterRow("Sam Rivera", "Espresso Lead · Dial-In", "07:00 AM – 03:00 PM")
@@ -95,8 +111,8 @@ fun TeamScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(18.dp)),
-                shape = RoundedCornerShape(18.dp),
+                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp)),
+                shape = RoundedCornerShape(20.dp),
                 color = palette.elevated,
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

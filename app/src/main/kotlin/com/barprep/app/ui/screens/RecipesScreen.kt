@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,6 +70,11 @@ import com.barprep.app.data.BarPrepState
 import com.barprep.app.data.RecipeSpec
 import com.barprep.app.data.VenueBook
 import com.barprep.app.data.formatSeconds
+import com.barprep.app.ui.components.MorphProgressButton
+import com.barprep.app.ui.components.OdometerText
+import com.barprep.app.ui.components.dragLift
+import com.barprep.app.ui.components.rememberScrollVelocityTilt
+import com.barprep.app.ui.components.velocityTilt
 import com.barprep.app.ui.theme.LocalBarPrepPalette
 import com.barprep.app.ui.theme.tabular
 import kotlin.math.roundToInt
@@ -86,6 +92,8 @@ fun RecipesScreen(
 ) {
     val palette = LocalBarPrepPalette.current
     var tempFilter by remember { mutableStateOf("All") }
+    val listState = rememberLazyListState()
+    val tilt = rememberScrollVelocityTilt(listState)
 
     val recipes = state.recipes.filter { r ->
         val matchesBook = selectedBook == null || r.venueId == selectedBook.id
@@ -99,6 +107,7 @@ fun RecipesScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 16.dp,
@@ -230,8 +239,10 @@ fun RecipesScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(18.dp))
-                    .clip(RoundedCornerShape(18.dp))
+                    .velocityTilt(tilt)
+                    .dragLift()
+                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .clickable { onOpenRecipe(recipe) },
                 color = palette.elevated,
             ) {
@@ -620,10 +631,9 @@ fun RecipeDetailScreen(
                                     Text(ing.secondaryLabel, fontSize = 13.sp, color = palette.secondaryText)
                                 }
                             }
-                            Text(
+                            OdometerText(
                                 text = qtyText,
-                                style = MaterialTheme.typography.bodyLarge.tabular(),
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.bodyLarge.tabular().copy(fontWeight = FontWeight.Bold),
                                 color = if (multiplier != 1f && ing.isScalable) palette.goldenCrema else palette.primaryText,
                             )
                         }
@@ -779,8 +789,12 @@ fun RecipeDetailScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Button(
-                    onClick = {
+                MorphProgressButton(
+                    text = "Start Guide · ${formatSeconds(recipe.durationSeconds)}",
+                    doneText = "Started ✓",
+                    containerColor = palette.sageMoss,
+                    contentColor = palette.warmOatCream,
+                    onAction = {
                         state.startOrToggleTimer(
                             id = "guide-${recipe.id}",
                             label = recipe.name,
@@ -788,21 +802,8 @@ fun RecipeDetailScreen(
                             recipeId = recipe.id,
                         )
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp),
-                    shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.sageMoss,
-                        contentColor = palette.warmOatCream,
-                    ),
-                ) {
-                    Text(
-                        text = "Start Guide · ${formatSeconds(recipe.durationSeconds)}",
-                        style = MaterialTheme.typography.labelLarge.tabular(),
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                    modifier = Modifier.weight(1f),
+                )
                 OutlinedButton(
                     onClick = { inServiceMode = true },
                     modifier = Modifier.height(52.dp),

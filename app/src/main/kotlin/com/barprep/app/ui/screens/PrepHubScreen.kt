@@ -1,7 +1,6 @@
 package com.barprep.app.ui.screens
 
 import android.content.Intent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -9,13 +8,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -43,6 +42,11 @@ import com.barprep.app.data.PrepBatch
 import com.barprep.app.data.PrepStatus
 import com.barprep.app.data.RecipeSpec
 import com.barprep.app.data.formatSeconds
+import com.barprep.app.ui.components.OdometerText
+import com.barprep.app.ui.components.SwipeActionCard
+import com.barprep.app.ui.components.dragLift
+import com.barprep.app.ui.components.rememberScrollVelocityTilt
+import com.barprep.app.ui.components.velocityTilt
 import com.barprep.app.ui.theme.LocalBarPrepPalette
 import com.barprep.app.ui.theme.tabular
 import java.text.SimpleDateFormat
@@ -59,6 +63,8 @@ fun PrepHubScreen(
     val palette = LocalBarPrepPalette.current
     val context = LocalContext.current
     var segment by remember { mutableStateOf("Active Batches") }
+    val listState = rememberLazyListState()
+    val tilt = rememberScrollVelocityTilt(listState)
 
     val now = state.nowMillis
     val activeBatches = state.prepBatches.filter {
@@ -76,6 +82,7 @@ fun PrepHubScreen(
     val activeTimerCount = state.activeTimers.count { it.isRunning }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 16.dp,
@@ -86,32 +93,23 @@ fun PrepHubScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Text(
-                text = "Prep & Shelf-Life Hub",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.primaryText,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Prep & Shelf-Life Hub", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = palette.primaryText)
+                Text("Swipe right to remake · Swipe left to discard", fontSize = 12.sp, color = palette.captionText)
+            }
         }
 
-        // Summary Metric Strip
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricTile("Expiring Today", expiringTodayCount.toString(), palette.goldenCrema, Modifier.weight(1f))
                 MetricTile("Expired", expiredCount.toString(), palette.roastedTerracotta, Modifier.weight(1f))
                 MetricTile("Active Timers", activeTimerCount.toString(), palette.softEucalyptus, Modifier.weight(1f))
             }
         }
 
-        // Segmented Switcher
         item {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf("Active Batches", "Prep Queue", "Expired / Archive").forEach { seg ->
@@ -132,17 +130,14 @@ fun PrepHubScreen(
             }
         }
 
-        // Shift Timers Quick-Start Shelf
         item {
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(18.dp)),
-                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp)),
+                shape = RoundedCornerShape(20.dp),
                 color = palette.elevated,
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Shift Timers (Quick-Start)", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = palette.primaryText)
+                    Text("Shift Timers", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = palette.primaryText)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -171,28 +166,37 @@ fun PrepHubScreen(
         when (segment) {
             "Active Batches" -> {
                 if (activeBatches.isEmpty()) {
-                    item {
-                        EmptyPrepCard("No active prep batches. Start one from the Prep Queue tab.")
-                    }
+                    item { EmptyPrepCard("No active prep batches. Start one from the Prep Queue tab.") }
                 } else {
                     items(activeBatches, key = { it.id }) { batch ->
-                        PrepBatchCard(
-                            batch = batch,
-                            nowMillis = now,
-                            onRemake = {
+                        // Swipe Actions (#11) + Velocity Tilt (#7) + Drag Lift (#10)
+                        SwipeActionCard(
+                            onSwipeLeft = { onDiscardBatch(batch) },
+                            onSwipeRight = {
                                 state.recipes.firstOrNull { it.id == batch.recipeId }?.let(onRemakeRecipe)
                             },
-                            onPrintLabel = {
-                                val df = SimpleDateFormat("MMM dd HH:mm", Locale.US)
-                                val labelPayload = "BARPREP LABEL\n${batch.name} (${batch.containerLabel})\nVenue: ${batch.venueName}\nMade: ${df.format(Date(batch.madeAtMillis))}\nExpires: ${df.format(Date(batch.expiresAtMillis))}"
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, labelPayload)
-                                }
-                                context.startActivity(Intent.createChooser(intent, "Print / Share Prep Label"))
-                            },
-                            onDiscard = { onDiscardBatch(batch) },
-                        )
+                            leftColor = palette.roastedTerracotta,
+                            rightColor = palette.sageMoss,
+                            modifier = Modifier.velocityTilt(tilt).dragLift(),
+                        ) {
+                            PrepBatchCard(
+                                batch = batch,
+                                nowMillis = now,
+                                onRemake = {
+                                    state.recipes.firstOrNull { it.id == batch.recipeId }?.let(onRemakeRecipe)
+                                },
+                                onPrintLabel = {
+                                    val df = SimpleDateFormat("MMM dd HH:mm", Locale.US)
+                                    val labelPayload = "BARPREP LABEL\n${batch.name} (${batch.containerLabel})\nVenue: ${batch.venueName}\nMade: ${df.format(Date(batch.madeAtMillis))}\nExpires: ${df.format(Date(batch.expiresAtMillis))}"
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, labelPayload)
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, "Print / Share Prep Label"))
+                                },
+                                onDiscard = { onDiscardBatch(batch) },
+                            )
+                        }
                     }
                 }
             }
@@ -202,9 +206,11 @@ fun PrepHubScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, palette.elevatedBorder, RoundedCornerShape(18.dp))
+                            .velocityTilt(tilt)
+                            .dragLift()
+                            .border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp))
                             .clickable { onRemakeRecipe(recipe) },
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = palette.elevated,
                     ) {
                         Row(
@@ -223,10 +229,7 @@ fun PrepHubScreen(
                             Button(
                                 onClick = { onRemakeRecipe(recipe) },
                                 modifier = Modifier.height(44.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.sageMoss,
-                                    contentColor = palette.warmOatCream,
-                                ),
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.sageMoss, contentColor = palette.warmOatCream),
                             ) {
                                 Text("Scale & Prep")
                             }
@@ -237,9 +240,7 @@ fun PrepHubScreen(
 
             else -> {
                 if (expiredOrArchive.isEmpty()) {
-                    item {
-                        EmptyPrepCard("No expired or discarded batches.")
-                    }
+                    item { EmptyPrepCard("No expired or discarded batches.") }
                 } else {
                     items(expiredOrArchive, key = { it.id }) { batch ->
                         PrepBatchCard(
@@ -272,10 +273,9 @@ private fun MetricTile(
         color = palette.elevated,
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
+            OdometerText(
                 text = value,
-                style = MaterialTheme.typography.headlineSmall.tabular(),
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineSmall.tabular().copy(fontWeight = FontWeight.Bold),
                 color = accent,
             )
             Text(label, fontSize = 11.sp, color = palette.secondaryText)
@@ -298,24 +298,22 @@ private fun PrepBatchCard(
     val (pillBg, pillFg, statusText) = when (status) {
         PrepStatus.FRESH -> {
             val remHours = ((batch.expiresAtMillis - nowMillis) / (3600L * 1000L)).coerceAtLeast(0)
-            val d = remHours / 24
-            val h = remHours % 24
-            Triple(palette.sageMoss, palette.warmOatCream, "${d}d ${h}h left")
+            Triple(palette.sageMoss, palette.warmOatCream, "${remHours / 24}d ${remHours % 24}h left")
         }
         PrepStatus.EXPIRING_SOON -> Triple(
             palette.goldenCrema,
             palette.warmOlive,
             "Expires ${SimpleDateFormat("h:mm a", Locale.US).format(Date(batch.expiresAtMillis))}",
         )
-        PrepStatus.EXPIRED -> Triple(palette.roastedTerracotta, palette.warmOatCream, "Expired · Discard & Remake")
+        PrepStatus.EXPIRED -> Triple(palette.roastedTerracotta, palette.warmOatCream, "Expired · Discard")
         PrepStatus.DISCARDED -> Triple(palette.canvas, palette.captionText, "Discarded")
     }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, palette.elevatedBorder, RoundedCornerShape(18.dp)),
-        shape = RoundedCornerShape(18.dp),
+            .border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp),
         color = palette.elevated,
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -340,39 +338,20 @@ private fun PrepBatchCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Made: ${df.format(Date(batch.madeAtMillis))}", fontSize = 12.sp, color = palette.captionText)
                 Text("Exp: ${df.format(Date(batch.expiresAtMillis))}", fontSize = 12.sp, color = palette.captionText)
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onRemake,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp),
-                ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onRemake, modifier = Modifier.weight(1f).height(44.dp)) {
                     Text("Remake", fontSize = 12.sp, color = palette.primaryText)
                 }
                 if (status != PrepStatus.DISCARDED) {
-                    OutlinedButton(
-                        onClick = onPrintLabel,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp),
-                    ) {
+                    OutlinedButton(onClick = onPrintLabel, modifier = Modifier.weight(1f).height(44.dp)) {
                         Text("Print Label", fontSize = 12.sp, color = palette.goldenCrema)
                     }
-                    OutlinedButton(
-                        onClick = onDiscard,
-                        modifier = Modifier.height(44.dp),
-                    ) {
+                    OutlinedButton(onClick = onDiscard, modifier = Modifier.height(44.dp)) {
                         Text("Discard", fontSize = 12.sp, color = palette.roastedTerracotta)
                     }
                 }
@@ -385,16 +364,10 @@ private fun PrepBatchCard(
 private fun EmptyPrepCard(message: String) {
     val palette = LocalBarPrepPalette.current
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, palette.elevatedBorder, RoundedCornerShape(18.dp)),
-        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth().border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp),
         color = palette.elevated,
     ) {
-        Text(
-            text = message,
-            modifier = Modifier.padding(24.dp),
-            color = palette.secondaryText,
-        )
+        Text(text = message, modifier = Modifier.padding(24.dp), color = palette.secondaryText)
     }
 }
