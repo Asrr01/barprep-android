@@ -31,9 +31,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -42,6 +44,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -67,11 +70,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barprep.app.data.BarPrepState
+import com.barprep.app.data.IngredientSpec
 import com.barprep.app.data.RecipeSpec
+import com.barprep.app.data.RecipeStepSpec
 import com.barprep.app.data.VenueBook
 import com.barprep.app.data.formatSeconds
+import com.barprep.app.ui.components.BackChevronIcon
+import com.barprep.app.ui.components.CheckIcon
+import com.barprep.app.ui.components.ClockIcon
+import com.barprep.app.ui.components.DrinkVectorIllustration
+import com.barprep.app.ui.components.ForwardChevronIcon
 import com.barprep.app.ui.components.MorphProgressButton
 import com.barprep.app.ui.components.OdometerText
+import com.barprep.app.ui.components.StarIcon
 import com.barprep.app.ui.components.dragLift
 import com.barprep.app.ui.components.rememberScrollVelocityTilt
 import com.barprep.app.ui.components.velocityTilt
@@ -92,8 +103,9 @@ fun RecipesScreen(
 ) {
     val palette = LocalBarPrepPalette.current
     var tempFilter by remember { mutableStateOf("All") }
+    var showCreateRecipe by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    val tilt = rememberScrollVelocityTilt(listState)
+    val tilt = if (state.fastMode) 0f else rememberScrollVelocityTilt(listState)
 
     val recipes = state.recipes.filter { r ->
         val matchesBook = selectedBook == null || r.venueId == selectedBook.id
@@ -235,70 +247,123 @@ fun RecipesScreen(
             }
         }
 
-        items(recipes, key = { it.id }) { recipe ->
-            Surface(
+        val recipeRows = recipes.chunked(2)
+        items(recipeRows) { pair ->
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .velocityTilt(tilt)
-                    .dragLift()
-                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp))
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { onOpenRecipe(recipe) },
-                color = palette.elevated,
+                    .velocityTilt(tilt),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                color = if (recipe.isSignature) palette.roastedTerracotta else palette.sageMoss,
-                                shape = RoundedCornerShape(8.dp),
-                            ) {
-                                Text(
-                                    text = if (recipe.isSignature) "Signature" else recipe.temp,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.warmOatCream,
-                                )
-                            }
-                            Text(
-                                text = recipe.durationLabel,
-                                style = MaterialTheme.typography.labelMedium.tabular(),
-                                color = palette.secondaryText,
-                            )
-                        }
-                        Text(
-                            text = recipe.glassware,
-                            fontSize = 12.sp,
-                            color = palette.captionText,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
+                pair.forEach { recipe ->
+                    SimpleDrinkTileCard(
+                        recipe = recipe,
+                        modifier = Modifier
+                            .weight(1f)
+                            .dragLift(),
+                        onClick = { onOpenRecipe(recipe) },
+                    )
+                }
+                if (pair.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+
+        item {
+            Button(
+                onClick = { showCreateRecipe = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.elevated,
+                    contentColor = palette.goldenCrema,
+                ),
+            ) {
+                Text("+ Add New Recipe", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+
+    if (showCreateRecipe) {
+        EditRecipeSheet(
+            existing = null,
+            defaultVenueId = selectedBook?.id ?: "noli-cafe",
+            onDismiss = { showCreateRecipe = false },
+            onSave = { newRecipe ->
+                state.saveRecipe(newRecipe)
+                showCreateRecipe = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun SimpleDrinkTileCard(
+    recipe: RecipeSpec,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val palette = LocalBarPrepPalette.current
+    Surface(
+        modifier = modifier
+            .border(1.dp, palette.elevatedBorder, RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+        color = palette.elevated,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Surface(
+                    color = if (recipe.isSignature) palette.roastedTerracotta else palette.sageMoss,
+                    shape = RoundedCornerShape(999.dp),
+                ) {
                     Text(
-                        text = recipe.name,
-                        fontSize = 18.sp,
+                        text = if (recipe.isSignature) "Signature" else recipe.temp,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = palette.primaryText,
-                    )
-                    Text(
-                        text = "\"${recipe.nickname}\"",
-                        fontSize = 13.sp,
-                        color = palette.goldenCrema,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = recipe.ingredients.joinToString(" · ") { it.name },
-                        fontSize = 12.sp,
-                        color = palette.secondaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        color = palette.warmOatCream,
                     )
                 }
             }
+
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(palette.canvas.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                DrinkVectorIllustration(
+                    recipe = recipe,
+                    primaryTint = palette.primaryText,
+                    accentTint = palette.goldenCrema,
+                    size = 48.dp,
+                )
+            }
+
+            Text(
+                text = recipe.name,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.primaryText,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.height(40.dp),
+            )
         }
     }
 }
@@ -320,6 +385,7 @@ fun RecipeDetailScreen(
     var dilutionPct by remember(recipe.id) { mutableIntStateOf(recipe.defaultDilutionPct) }
     var showDilutionSlider by remember(recipe.id) { mutableStateOf(recipe.defaultDilutionPct > 0) }
     var inServiceMode by remember(recipe.id) { mutableStateOf(false) }
+    var showEditSheet by remember(recipe.id) { mutableStateOf(false) }
     val completedSteps = remember(recipe.id) { mutableStateListOf<Int>() }
 
     if (inServiceMode) {
@@ -360,38 +426,42 @@ fun RecipeDetailScreen(
                     onClick = onBack,
                     modifier = Modifier.height(44.dp),
                 ) {
-                    Text("‹ ${venue?.title ?: "Recipes"}", color = palette.primaryText, fontWeight = FontWeight.SemiBold)
+                    BackChevronIcon(tint = palette.primaryText, size = 16.dp)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(venue?.title ?: "Recipes", color = palette.primaryText, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .clickable { state.toggleRecipeFavorite(recipe.id) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        StarIcon(
+                            filled = state.isRecipeFavorite(recipe.id),
+                            tint = palette.goldenCrema,
+                            size = 20.dp,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showEditSheet = true },
+                        modifier = Modifier.height(44.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                    ) {
+                        Text("Edit", color = palette.primaryText, fontSize = 13.sp)
+                    }
                     OutlinedButton(
                         onClick = { inServiceMode = true },
                         modifier = Modifier.height(44.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
                     ) {
-                        Text("☀ Service", color = palette.goldenCrema, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val shareText = buildString {
-                                appendLine("${recipe.name} (${recipe.nickname}) — ${multiplier}x")
-                                recipe.ingredients.forEach { ing ->
-                                    val qty = ing.quantity?.let { formatScaledQty(it * multiplier) } ?: ""
-                                    appendLine("• ${ing.name}: $qty ${ing.unit}")
-                                }
-                            }
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, shareText)
-                            }
-                            context.startActivity(Intent.createChooser(intent, "Share Recipe"))
-                        },
-                        modifier = Modifier.height(44.dp),
-                    ) {
-                        Text("Share", color = palette.primaryText, fontSize = 13.sp)
+                        Text("Service", color = palette.goldenCrema, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            // Hero Card
+            // Hero Card with Drink Visual on the right
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -409,60 +479,99 @@ fun RecipeDetailScreen(
                             ),
                         ),
                 )
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Surface(
-                            color = if (recipe.isSignature) palette.roastedTerracotta else palette.sageMoss,
-                            shape = RoundedCornerShape(999.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Surface(
+                                color = if (recipe.isSignature) palette.roastedTerracotta else palette.sageMoss,
+                                shape = RoundedCornerShape(999.dp),
+                            ) {
+                                Text(
+                                    text = if (recipe.isSignature) "Signature" else recipe.temp,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.warmOatCream,
+                                )
+                            }
+                            Surface(
+                                color = palette.canvas.copy(alpha = 0.6f),
+                                shape = RoundedCornerShape(999.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    ClockIcon(tint = palette.primaryText, size = 12.dp)
+                                    Text(
+                                        text = recipe.durationLabel,
+                                        style = MaterialTheme.typography.labelMedium.tabular(),
+                                        color = palette.primaryText,
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = recipe.name,
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.primaryText,
+                        )
+                        if (recipe.nickname.isNotBlank()) {
                             Text(
-                                text = if (recipe.isSignature) "Signature" else recipe.temp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.warmOatCream,
+                                text = "\"${recipe.nickname}\"",
+                                fontSize = 14.sp,
+                                color = palette.goldenCrema,
                             )
                         }
-                        Surface(
-                            color = palette.canvas.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(999.dp),
-                        ) {
-                            Text(
-                                text = "◷ ${recipe.durationLabel}",
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelMedium.tabular(),
-                                color = palette.primaryText,
-                            )
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TagChip(recipe.glassware)
+                            if (recipe.iceType != "None") TagChip(recipe.iceType)
                         }
+
                         if (recipe.counterpartId != null) {
                             val cp = state.recipes.firstOrNull { it.id == recipe.counterpartId }
                             if (cp != null) {
-                                TextButton(onClick = { onSwitchRecipe(cp) }) {
+                                TextButton(
+                                    onClick = { onSwitchRecipe(cp) },
+                                    contentPadding = PaddingValues(0.dp),
+                                ) {
                                     Text("Switch to ${cp.temp}", color = palette.goldenCrema, fontSize = 12.sp)
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                    ForwardChevronIcon(tint = palette.goldenCrema, size = 12.dp)
                                 }
                             }
                         }
                     }
 
-                    Text(
-                        text = recipe.name,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.primaryText,
-                    )
-                    Text(
-                        text = "\"${recipe.nickname}\"",
-                        fontSize = 14.sp,
-                        color = palette.goldenCrema,
-                    )
+                    Spacer(modifier = Modifier.width(12.dp))
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TagChip(recipe.glassware)
-                        if (recipe.iceType != "None") TagChip(recipe.iceType)
-                        if (recipe.garnish != "None") TagChip(recipe.garnish)
+                    Box(
+                        modifier = Modifier
+                            .size(84.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(palette.canvas.copy(alpha = 0.55f))
+                            .border(1.dp, palette.elevatedBorder, RoundedCornerShape(18.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        DrinkVectorIllustration(
+                            recipe = recipe,
+                            primaryTint = palette.primaryText,
+                            accentTint = palette.goldenCrema,
+                            size = 56.dp,
+                        )
                     }
                 }
             }
@@ -791,9 +900,10 @@ fun RecipeDetailScreen(
             ) {
                 MorphProgressButton(
                     text = "Start Guide · ${formatSeconds(recipe.durationSeconds)}",
-                    doneText = "Started ✓",
+                    doneText = "Started",
                     containerColor = palette.sageMoss,
                     contentColor = palette.warmOatCream,
+                    fastMode = state.fastMode,
                     onAction = {
                         state.startOrToggleTimer(
                             id = "guide-${recipe.id}",
@@ -813,6 +923,19 @@ fun RecipeDetailScreen(
                 }
             }
         }
+    }
+
+    if (showEditSheet) {
+        EditRecipeSheet(
+            existing = recipe,
+            defaultVenueId = recipe.venueId,
+            onDismiss = { showEditSheet = false },
+            onSave = { updated ->
+                state.saveRecipe(updated)
+                showEditSheet = false
+                onSwitchRecipe(updated)
+            },
+        )
     }
 }
 
@@ -1099,5 +1222,168 @@ private fun formatScaledQty(value: Double): String {
         rounded.toInt().toString()
     } else {
         String.format(java.util.Locale.US, "%.1f", rounded)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditRecipeSheet(
+    existing: RecipeSpec?,
+    defaultVenueId: String,
+    onDismiss: () -> Unit,
+    onSave: (RecipeSpec) -> Unit,
+) {
+    val palette = LocalBarPrepPalette.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    var name by remember { mutableStateOf(existing?.name ?: "") }
+    var nickname by remember { mutableStateOf(existing?.nickname ?: "") }
+    var temp by remember { mutableStateOf(existing?.temp ?: "Iced") }
+    var glassware by remember { mutableStateOf(existing?.glassware ?: "16oz Clear Cup") }
+    var notes by remember { mutableStateOf(existing?.notes ?: "") }
+    var ingredientsText by remember {
+        mutableStateOf(
+            existing?.ingredients?.joinToString("\n") { ing ->
+                if (ing.quantity != null) "${ing.name} | ${ing.quantity} | ${ing.unit}"
+                else "${ing.name} | | ${ing.unit}"
+            } ?: "Espresso | 1 | shot\nMilk | 200 | ml",
+        )
+    }
+    var stepsText by remember {
+        mutableStateOf(
+            existing?.steps?.joinToString("\n") { "${it.title} | ${it.description}" }
+                ?: "Brew Espresso | Pull 1 shot of espresso.\nBuild & Serve | Pour over milk and ice.",
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = palette.canvas,
+        contentColor = palette.primaryText,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = if (existing == null) "Add New Recipe" else "Edit Recipe",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.primaryText,
+            )
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Drink Name") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = nickname,
+                onValueChange = { nickname = it },
+                label = { Text("Nickname / Subtitle") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Iced", "Hot", "Prep").forEach { t ->
+                    FilterChip(
+                        selected = temp == t,
+                        onClick = { temp = t },
+                        label = { Text(t) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = palette.sageMoss,
+                            selectedLabelColor = palette.warmOatCream,
+                        ),
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = glassware,
+                onValueChange = { glassware = it },
+                label = { Text("Glassware / Vessel") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = ingredientsText,
+                onValueChange = { ingredientsText = it },
+                label = { Text("Ingredients (Name | Qty | Unit per line)") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3,
+            )
+            OutlinedTextField(
+                value = stepsText,
+                onValueChange = { stepsText = it },
+                label = { Text("Steps (Title | Description per line)") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3,
+            )
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text("Barista Notes") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Button(
+                onClick = {
+                    if (name.isBlank()) return@Button
+                    val parsedIngs = ingredientsText.lines()
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .map { line ->
+                            val parts = line.split("|").map { it.trim() }
+                            val ingName = parts.getOrElse(0) { line }
+                            val qty = parts.getOrNull(1)?.toDoubleOrNull()
+                            val unit = parts.getOrElse(2) { if (qty != null) "ml" else "as needed" }
+                            IngredientSpec(ingName, qty, unit, isScalable = qty != null)
+                        }
+                    val parsedSteps = stepsText.lines()
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .mapIndexed { idx, line ->
+                            val parts = line.split("|").map { it.trim() }
+                            RecipeStepSpec(
+                                number = idx + 1,
+                                title = parts.getOrElse(0) { "Step ${idx + 1}" },
+                                description = parts.getOrElse(1) { parts.getOrElse(0) { "" } },
+                            )
+                        }
+                    val saved = RecipeSpec(
+                        id = existing?.id ?: "custom-${System.currentTimeMillis()}",
+                        venueId = existing?.venueId ?: defaultVenueId,
+                        name = name.trim(),
+                        nickname = nickname.trim(),
+                        temp = temp,
+                        isSignature = existing?.isSignature ?: false,
+                        durationLabel = existing?.durationLabel ?: "02:00 min",
+                        durationSeconds = existing?.durationSeconds ?: 120,
+                        glassware = glassware.ifBlank { "16oz Clear Cup" },
+                        iceType = if (temp == "Iced") "Full Ice" else "None",
+                        garnish = existing?.garnish ?: "None",
+                        baseYieldMl = existing?.baseYieldMl,
+                        defaultDilutionPct = existing?.defaultDilutionPct ?: 0,
+                        shelfLifeHours = existing?.shelfLifeHours,
+                        ingredients = parsedIngs.ifEmpty { listOf(IngredientSpec("Espresso", 1.0, "shot")) },
+                        steps = parsedSteps.ifEmpty { listOf(RecipeStepSpec(1, "Prepare", "Build and serve.")) },
+                        notes = notes.trim(),
+                        counterpartId = existing?.counterpartId,
+                    )
+                    onSave(saved)
+                },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = palette.sageMoss, contentColor = palette.warmOatCream),
+            ) {
+                Text("Save Recipe", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
     }
 }

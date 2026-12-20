@@ -219,9 +219,14 @@ fun <T> GlidingTabBar(
 @Composable
 fun SkeletonHandoff(
     key: Any?,
+    fastMode: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    if (fastMode) {
+        Box(modifier = modifier) { content() }
+        return
+    }
     val palette = LocalBarPrepPalette.current
     var showSkeleton by remember(key) { mutableStateOf(true) }
 
@@ -274,11 +279,12 @@ enum class ButtonMorphState { IDLE, LOADING, DONE }
 @Composable
 fun MorphProgressButton(
     text: String,
-    doneText: String = "Done ✓",
+    doneText: String = "Done",
     containerColor: Color,
     contentColor: Color,
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
+    fastMode: Boolean = false,
 ) {
     var morphState by remember { mutableStateOf(ButtonMorphState.IDLE) }
     val scope = rememberCoroutineScope()
@@ -295,13 +301,17 @@ fun MorphProgressButton(
             .clip(RoundedCornerShape(corner))
             .background(containerColor)
             .clickable(enabled = morphState == ButtonMorphState.IDLE) {
-                scope.launch {
-                    morphState = ButtonMorphState.LOADING
-                    delay(320L)
-                    morphState = ButtonMorphState.DONE
-                    delay(260L)
+                if (fastMode) {
                     onAction()
-                    morphState = ButtonMorphState.IDLE
+                } else {
+                    scope.launch {
+                        morphState = ButtonMorphState.LOADING
+                        delay(260L)
+                        morphState = ButtonMorphState.DONE
+                        delay(200L)
+                        onAction()
+                        morphState = ButtonMorphState.IDLE
+                    }
                 }
             },
         contentAlignment = Alignment.Center,

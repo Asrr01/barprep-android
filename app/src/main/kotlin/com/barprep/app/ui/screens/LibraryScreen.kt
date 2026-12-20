@@ -67,8 +67,11 @@ import com.barprep.app.data.BookEmblem
 import com.barprep.app.data.BookMaterial
 import com.barprep.app.data.BookTypography
 import com.barprep.app.data.PrepStatus
+import com.barprep.app.data.RecipeSpec
 import com.barprep.app.data.VenueBook
 import com.barprep.app.ui.components.BookEmblemIcon
+import com.barprep.app.ui.components.DrinkVectorIllustration
+import com.barprep.app.ui.components.MoreDotsIcon
 import com.barprep.app.ui.components.MorphProgressButton
 import com.barprep.app.ui.components.OriginAwareMenu
 import com.barprep.app.ui.components.carouselDepth
@@ -83,6 +86,7 @@ fun LibraryScreen(
     state: BarPrepState,
     searchQuery: String,
     onOpenBook: (VenueBook) -> Unit,
+    onOpenRecipe: (RecipeSpec) -> Unit,
     bottomContentPadding: Dp,
 ) {
     val palette = LocalBarPrepPalette.current
@@ -138,28 +142,91 @@ fun LibraryScreen(
             }
         }
 
-        // Featured Books Carousel with Carousel Depth (#12)
-        if (filteredBooks.isNotEmpty() && searchQuery.isBlank()) {
+        // Pinned / Favorite Shift Books Carousel (no duplication with full shelf below)
+        val pinnedBooks = state.books.filter { it.isFavorite }
+        if (pinnedBooks.isNotEmpty() && searchQuery.isBlank()) {
             item {
-                val pagerState = rememberPagerState(pageCount = { filteredBooks.size })
-                HorizontalPager(
-                    state = pagerState,
-                    contentPadding = PaddingValues(horizontal = 64.dp),
-                    pageSpacing = 14.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { page ->
-                    val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                    val book = filteredBooks[page]
-                    VenueBookCoverCard(
-                        book = book,
-                        prepAlert = state.venueHasExpiringOrExpired(book.id),
+                val pagerState = rememberPagerState(pageCount = { pinnedBooks.size })
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "PINNED SHIFT BOOKS",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.softEucalyptus,
+                    )
+                    HorizontalPager(
+                        state = pagerState,
+                        contentPadding = PaddingValues(horizontal = 64.dp),
+                        pageSpacing = 14.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { page ->
+                        val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                        val book = pinnedBooks[page]
+                        VenueBookCoverCard(
+                            book = book,
+                            prepAlert = state.venueHasExpiringOrExpired(book.id),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .carouselDepth(pageOffset),
+                            onClick = { onOpenBook(book) },
+                            onEditCover = { editingBook = book },
+                            onToggleFavorite = { state.toggleBookFavorite(book.id) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // 1-Tap Rush Favorites Drink Strip
+        val rushDrinks = state.favoriteRecipeIds.mapNotNull { id -> state.recipes.firstOrNull { it.id == id } }
+        if (rushDrinks.isNotEmpty() && searchQuery.isBlank()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "RUSH FAVORITES",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.goldenCrema,
+                    )
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .carouselDepth(pageOffset),
-                        onClick = { onOpenBook(book) },
-                        onEditCover = { editingBook = book },
-                        onToggleFavorite = { state.toggleBookFavorite(book.id) },
-                    )
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        rushDrinks.forEach { drink ->
+                            Surface(
+                                modifier = Modifier
+                                    .width(118.dp)
+                                    .border(1.dp, palette.elevatedBorder, RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { onOpenRecipe(drink) },
+                                color = palette.elevated,
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    DrinkVectorIllustration(
+                                        recipe = drink,
+                                        primaryTint = palette.primaryText,
+                                        accentTint = palette.goldenCrema,
+                                        size = 38.dp,
+                                    )
+                                    Text(
+                                        text = drink.name,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.primaryText,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -407,7 +474,7 @@ fun VenueBookCoverCard(
                         .clickable { menuExpanded = true },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("•••", color = book.textColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    MoreDotsIcon(tint = book.textColor, size = 16.dp)
                 }
 
                 OriginAwareMenu(

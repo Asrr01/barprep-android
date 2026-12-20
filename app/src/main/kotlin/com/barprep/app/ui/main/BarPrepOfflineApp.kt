@@ -1,5 +1,8 @@
 package com.barprep.app.ui.main
 
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +28,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +56,7 @@ import com.barprep.app.data.VenueBook
 import com.barprep.app.data.formatSeconds
 import com.barprep.app.data.rememberBarPrepState
 import com.barprep.app.ui.components.BarPrepCupLogo
+import com.barprep.app.ui.components.CloseIcon
 import com.barprep.app.ui.components.ExpandableSearchPill
 import com.barprep.app.ui.components.GlidingTabBar
 import com.barprep.app.ui.components.InkWipeThemeOverlay
@@ -81,6 +86,15 @@ fun BarPrepOfflineApp() {
     val state = rememberBarPrepState(context)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val notifLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) {}
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     var activeTab by remember { mutableStateOf(BarPrepTab.LIBRARY) }
     var searchExpanded by remember { mutableStateOf(false) }
@@ -112,7 +126,7 @@ fun BarPrepOfflineApp() {
                 val openRecipe = activeRecipe!!
                 val venue = state.books.firstOrNull { it.id == openRecipe.venueId }
                 // Skeleton Handoff (#3)
-                SkeletonHandoff(key = openRecipe.id) {
+                SkeletonHandoff(key = openRecipe.id, fastMode = state.fastMode) {
                     RecipeDetailScreen(
                         state = state,
                         recipe = openRecipe,
@@ -258,9 +272,10 @@ fun BarPrepOfflineApp() {
                                     selectedBook = book
                                     activeTab = BarPrepTab.RECIPES
                                 },
+                                onOpenRecipe = { r -> activeRecipe = r },
                                 bottomContentPadding = bottomPad,
                             )
-                            BarPrepTab.RECIPES -> SkeletonHandoff(key = selectedBook?.id ?: "all") {
+                            BarPrepTab.RECIPES -> SkeletonHandoff(key = selectedBook?.id ?: "all", fastMode = state.fastMode) {
                                 RecipesScreen(
                                     state = state,
                                     selectedBook = selectedBook,
@@ -353,14 +368,14 @@ fun BarPrepOfflineApp() {
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                Text(
-                                    text = "✕",
-                                    color = palette.secondaryText,
+                                Box(
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .clickable { state.dismissTimer(runningTimer.id) }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
+                                        .padding(6.dp),
+                                ) {
+                                    CloseIcon(tint = palette.secondaryText, size = 14.dp)
+                                }
                             }
                         }
                     }

@@ -14,9 +14,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class BarPrepState(context: Context) {
-    private val prefs = context.getSharedPreferences("barprep_offline_v2", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("barprep_offline_v2", Context.MODE_PRIVATE)
 
     var darkOliveTheme by mutableStateOf(prefs.getBoolean("dark_olive_theme", true))
+        private set
+
+    var fastMode by mutableStateOf(prefs.getBoolean("fast_mode", false))
         private set
 
     var nowMillis by mutableLongStateOf(System.currentTimeMillis())
@@ -27,17 +31,35 @@ class BarPrepState(context: Context) {
     val prepBatches = mutableStateListOf<PrepBatch>()
     val dialIns = mutableStateListOf<DialInEntry>()
     val activeTimers = mutableStateListOf<ActiveTimer>()
+    val favoriteRecipeIds = mutableStateListOf<String>()
 
     init {
         books.addAll(loadBooks())
-        recipes.addAll(BarPrepSeedData.initialRecipes)
+        recipes.addAll(loadRecipes())
         prepBatches.addAll(loadBatches())
         dialIns.addAll(loadDialIns())
+        favoriteRecipeIds.addAll(loadFavoriteRecipeIds())
     }
 
     fun toggleTheme() {
         darkOliveTheme = !darkOliveTheme
         prefs.edit().putBoolean("dark_olive_theme", darkOliveTheme).apply()
+    }
+
+    fun toggleFastMode() {
+        fastMode = !fastMode
+        prefs.edit().putBoolean("fast_mode", fastMode).apply()
+    }
+
+    fun isRecipeFavorite(recipeId: String): Boolean = favoriteRecipeIds.contains(recipeId)
+
+    fun toggleRecipeFavorite(recipeId: String) {
+        if (favoriteRecipeIds.contains(recipeId)) {
+            favoriteRecipeIds.remove(recipeId)
+        } else {
+            favoriteRecipeIds.add(0, recipeId)
+        }
+        prefs.edit().putStringSet("favorite_recipe_ids", favoriteRecipeIds.toSet()).apply()
     }
 
     fun tickTimers() {
@@ -47,6 +69,9 @@ class BarPrepState(context: Context) {
             if (t.isRunning && t.remainingSeconds > 0) {
                 val next = t.remainingSeconds - 1
                 activeTimers[i] = t.copy(remainingSeconds = next, isRunning = next > 0)
+                if (next == 0) {
+                    TimerAlertHelper.notifyTimerDone(appContext, t.label)
+                }
             }
         }
     }
@@ -85,6 +110,21 @@ class BarPrepState(context: Context) {
 
     fun dismissTimer(id: String) {
         activeTimers.removeAll { it.id == id }
+    }
+
+    fun saveRecipe(recipe: RecipeSpec) {
+        val idx = recipes.indexOfFirst { it.id == recipe.id }
+        if (idx >= 0) {
+            recipes[idx] = recipe
+        } else {
+            recipes.add(0, recipe)
+        }
+        saveRecipes()
+    }
+
+    fun deleteRecipe(recipeId: String) {
+        recipes.removeAll { it.id == recipeId }
+        saveRecipes()
     }
 
     fun updateBookCover(
@@ -211,6 +251,151 @@ class BarPrepState(context: Context) {
             statuses.contains(PrepStatus.EXPIRING_SOON) -> PrepStatus.EXPIRING_SOON
             else -> null
         }
+    }
+
+    fun exportBackupJson(): String {
+        return JSONObject().apply {
+            put("recipes", serializeRecipes(recipes))
+        }.toString(2)
+    }
+
+    fun importBackupJson(raw: String): Boolean {
+        return runCatching {
+            val obj = JSONObject(raw)
+            val arr = obj.getJSONArray("recipes")
+            val parsed = parseRecipes(arr)
+            if (parsed.isNotEmpty()) {
+                recipes.clear()
+                recipes.addAll(parsed)
+                saveRecipes()
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun loadFavoriteRecipeIds(): List<String> {
+        val saved = prefs.getStringSet("favorite_recipe_ids", null)
+        return saved?.toList() ?: listOf(
+            "iced-spanish-latte",
+            "iced-americano",
+            "iced-cafe-latte",
+            "matcha-espresso-tonic",
+        )
+    }
+
+    private fun serializeRecipes(list: List<RecipeSpec>): JSONArray {
+        val arr = JSONArray()
+        list.forEach { r ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", r.id)
+                    put("venueId", r.venueId)
+                    put("name", r.name)
+                    put("nickname", r.nickname)
+                    put("temp", r.temp)
+                    put("isSignature", r.isSignature)
+                    put("durationLabel", r.durationLabel)
+                    put("durationSeconds", r.durationSeconds)
+                    put("glassware", r.glassware)
+                    put("iceType", r.iceType)
+                    put("garnish", r.garnish)
+                    if (r.baseYieldMl != null) put("baseYieldMl", r.baseYieldMl)
+                    put("defaultDilutionPct", r.defaultDilutionPct)
+                    if (r.shelfLifeHours != null) put("shelfLifeHours", r.shelfLifeHours)
+                    put("notes", r.notes)
+                    if (r.counterpartId != null) put("counterpartId", r.counterpartId)
+                    put(
+                        "ingredients",
+                        JSONArray().apply {
+                            r.ingredients.forEach { ing ->
+                                put(
+                                    JSONObject().apply {
+                                        put("name", ing.name)
+                                        if (ing.quantity != null) put("quantity", ing.quantity)
+                                        put("unit", ing.unit)
+                                        if (ing.secondaryLabel != null) put("secondaryLabel", ing.secondaryLabel)
+                                        put("isScalable", ing.isScalable)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                    put(
+                        "steps",
+                        JSONArray().apply {
+                            r.steps.forEach { st ->
+                                put(
+                                    JSONObject().apply {
+                                        put("number", st.number)
+                                        put("title", st.title)
+                                        put("description", st.description)
+                                        if (st.timerSeconds != null) put("timerSeconds", st.timerSeconds)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                },
+            )
+        }
+        return arr
+    }
+
+    private fun parseRecipes(arr: JSONArray): List<RecipeSpec> =
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val ingArr = o.getJSONArray("ingredients")
+            val ings = (0 until ingArr.length()).map { j ->
+                val io = ingArr.getJSONObject(j)
+                IngredientSpec(
+                    name = io.getString("name"),
+                    quantity = if (io.has("quantity")) io.getDouble("quantity") else null,
+                    unit = io.getString("unit"),
+                    secondaryLabel = if (io.has("secondaryLabel")) io.getString("secondaryLabel") else null,
+                    isScalable = io.optBoolean("isScalable", true),
+                )
+            }
+            val stArr = o.getJSONArray("steps")
+            val steps = (0 until stArr.length()).map { j ->
+                val so = stArr.getJSONObject(j)
+                RecipeStepSpec(
+                    number = so.getInt("number"),
+                    title = so.getString("title"),
+                    description = so.getString("description"),
+                    timerSeconds = if (so.has("timerSeconds")) so.getInt("timerSeconds") else null,
+                )
+            }
+            RecipeSpec(
+                id = o.getString("id"),
+                venueId = o.getString("venueId"),
+                name = o.getString("name"),
+                nickname = o.optString("nickname", ""),
+                temp = o.optString("temp", "Iced"),
+                isSignature = o.optBoolean("isSignature", false),
+                durationLabel = o.optString("durationLabel", "02:00 min"),
+                durationSeconds = o.optInt("durationSeconds", 120),
+                glassware = o.optString("glassware", "16oz Clear Cup"),
+                iceType = o.optString("iceType", "Full Ice"),
+                garnish = o.optString("garnish", "None"),
+                baseYieldMl = if (o.has("baseYieldMl")) o.getDouble("baseYieldMl") else null,
+                defaultDilutionPct = o.optInt("defaultDilutionPct", 0),
+                shelfLifeHours = if (o.has("shelfLifeHours")) o.getInt("shelfLifeHours") else null,
+                ingredients = ings,
+                steps = steps,
+                notes = o.optString("notes", ""),
+                counterpartId = if (o.has("counterpartId")) o.getString("counterpartId") else null,
+            )
+        }
+
+    private fun saveRecipes() {
+        prefs.edit().putString("recipes_json", serializeRecipes(recipes).toString()).apply()
+    }
+
+    private fun loadRecipes(): List<RecipeSpec> {
+        val raw = prefs.getString("recipes_json", null) ?: return BarPrepSeedData.initialRecipes
+        return runCatching { parseRecipes(JSONArray(raw)) }.getOrElse { BarPrepSeedData.initialRecipes }
     }
 
     private fun saveBooks() {
